@@ -174,7 +174,29 @@ const LS = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
 let S = Object.assign({ lang:'both', dir:'ar', showVerse:true, surah:1, view:'read' }, LS.get('qw.settings', {}));
-let P = LS.get('qw.progress', {});   // "surah:arabic" -> {box, n, last}
+let P = LS.get('qw.progress', {});   // arabic word form -> {box, n, last, ar, en, ms, s, v, at}
+// One entry per exact word form across the whole Quran (pause signs ignored), so learning a word once
+// marks every repetition of it. Older versions kept one entry per surah ("surah:arabic"): merge those.
+const NK = a => String(a).replace(/[\u06D6-\u06DC\u06DE\u06E9\s]/g, '');
+(() => {
+  const old = Object.keys(P).filter(k => /^\d+:/.test(k)); if (!old.length) return;
+  try { localStorage.setItem('qw.progress.v1', JSON.stringify(P)); } catch(e){}
+  const N = {};
+  Object.keys(P).forEach(k => {
+    const m = /^(\d+):(.*)$/.exec(k), p = Object.assign({}, P[k]);
+    const key = m ? NK(m[2]) : k; if (m && !p.s) p.s = +m[1];
+    const q = N[key];
+    if (!q){ N[key] = p; return; }
+    if ((p.box || 0) > (q.box || 0)){ q.box = p.box; q.s = p.s || q.s; q.v = p.v || q.v; }
+    q.n = (q.n || 0) + (p.n || 0); q.last = Math.max(q.last || 0, p.last || 0);
+    if (p.at && (!q.at || p.at < q.at)) q.at = p.at;
+    ['ar','en','ms','s','v'].forEach(f => { if (q[f] == null && p[f] != null) q[f] = p[f]; });
+  });
+  P = N; try { localStorage.setItem('qw.progress', JSON.stringify(P)); } catch(e){}
+})();
+let FORMS = null; // form -> how many times it appears in the Quran
+const loadForms = () => FORMS ? Promise.resolve(FORMS) : getJSON('data/forms.json').then(f => FORMS = f).catch(() => null);
+const timesIn = k => FORMS && FORMS[k] || 0;
 let D = LS.get('qw.days', {});       // 'YYYY-MM-DD' -> reviews
 const save = () => { LS.set('qw.settings', S); LS.set('qw.progress', P); LS.set('qw.days', D); };
 
@@ -200,7 +222,7 @@ async function loadSurah(n){
   return CACHE[n];
 }
 const meta = n => INDEX[n-1] || [n, '', '', '', 0, 0, 0];
-const keyOf = (s, w) => s.n + ':' + w.ar;
+const keyOf = (s, w) => NK(w.ar);
 
 let UW = null; // unique words of CUR
 function uniqueWords(){
@@ -212,7 +234,7 @@ function uniqueWords(){
   }));
   return UW = [...seen.values()];
 }
-function stamp(k, w, v){ const p = P[k]; if (!p) return; p.ar = w.ar; p.en = w.en; p.ms = w.ms; if (v) p.v = v; if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
+function stamp(k, w, v){ const p = P[k]; if (!p) return; if (!p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; } if (!p.s && CUR){ p.s = CUR.n; if (v) p.v = v; } if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
 const stateOf = k => { const p = P[k]; if (!p || !p.n) return 'new'; return p.box >= KNOWN_BOX ? 'known' : 'learning'; };
 
 function msHTML(w, cls){
@@ -266,14 +288,14 @@ function openWord(v, w){
   openSheet(`<div class="ar">${esc(w.ar)}</div>
     <div class="row" style="font-size:18px">${esc(w.en)}</div>
     <div class="row" style="font-size:18px;color:var(--gold2)">${w.ms ? esc(w.ms) : '<span class="note">BM belum ada</span>'}</div>
-    <div class="row note">Surah ${CUR.n}, verse ${v.n} · status: ${st}</div>
+    <div class="row note">Surah ${CUR.n}, verse ${v.n} · status: ${st}${timesIn(k) > 1 ? `<br>This exact word appears ${timesIn(k)}× in the Quran. Marking it known marks every one.` : ''}</div>
     <button class="btn" id="mk">${st === 'known' ? 'Mark as still learning' : 'Mark as known'}</button>
     <button class="btn" id="cl">Close</button>`);
   $('#mk').onclick = () => {
     const p = P[k] || { box:0, n:0 };
     p.box = st === 'known' ? 1 : KNOWN_BOX;
     p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
-    closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓');
+    closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓' + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '× in the Quran' : ''));
   };
   $('#cl').onclick = closeSheet;
 }
@@ -342,7 +364,7 @@ function answer(good){
   p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p; stamp(k, cur, cur.verse);
   const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
   if (good && before !== 'known' && stateOf(k) === 'known'){
-    toast('New word known ✓ ' + cur.ar);
+    toast('New word known ✓ ' + cur.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
     if (uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
@@ -364,7 +386,7 @@ function renderProg(){
   const pct = Math.round(100 * c.known / words.length);
   const totalRev = Object.values(D).reduce((a, b) => a + b, 0);
   const allKnown = Object.values(P).filter(p => p.n && p.box >= KNOWN_BOX).length;
-  const bySurah = {}; Object.keys(P).forEach(k => { if (P[k].n && P[k].box >= KNOWN_BOX){ const n = k.split(':')[0]; bySurah[n] = (bySurah[n] || 0) + 1; } });
+  const bySurah = {}; Object.keys(P).forEach(k => { if (P[k].n && P[k].box >= KNOWN_BOX){ const n = P[k].s || 0; bySurah[n] = (bySurah[n] || 0) + 1; } });
   let wk = '';
   for (let i = 6; i >= 0; i--){
     const d = new Date(); d.setDate(d.getDate() - i);
@@ -401,11 +423,11 @@ function renderProg(){
 // ---------- my words ----------
 let WF = 'known', WQ = '';
 async function fillMissing(){ // older entries saved before meanings were stored
-  const need = [...new Set(Object.keys(P).filter(k => P[k].n && !P[k].en).map(k => +k.split(':')[0]))];
+  const need = [...new Set(Object.keys(P).filter(k => P[k].n && !P[k].en && P[k].s).map(k => P[k].s))];
   if (!need.length) return false;
   for (const n of need){
     try { const s = await loadSurah(n);
-      s.verses.forEach(v => v.w.forEach(w => { const k = n + ':' + w.ar, p = P[k]; if (p && p.n && !p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; p.v = v.n; } }));
+      s.verses.forEach(v => v.w.forEach(w => { const k = NK(w.ar), p = P[k]; if (p && p.n && !p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; p.v = v.n; } }));
     } catch(e){}
   }
   Object.keys(P).forEach(k => { const p = P[k]; if (p.n && p.box >= KNOWN_BOX && !p.at) p.at = today(new Date(p.last || Date.now())); });
@@ -417,10 +439,11 @@ function dayLabel(d){
   const [Y, M, Dd] = d.split('-').map(Number); return new Date(Y, M-1, Dd).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
 }
 function renderWords(){
-  const all = Object.keys(P).filter(k => P[k].n).map(k => Object.assign({ key:k, s:+k.split(':')[0] }, P[k]));
+  const all = Object.keys(P).filter(k => P[k].n).map(k => Object.assign({ key:k }, P[k], { s:P[k].s || 0 }));
   const known = all.filter(x => x.box >= KNOWN_BOX), learning = all.filter(x => x.box < KNOWN_BOX);
   const t = today(), wk = new Date(); wk.setDate(wk.getDate() - 6); const wks = today(wk);
   const nToday = known.filter(x => x.at === t).length, nWeek = known.filter(x => x.at && x.at >= wks).length;
+  const occ = known.reduce((a, x) => a + timesIn(x.key), 0), TOTAL = 77429;
   let bars = '', mx = 1; const per = [];
   for (let i = 6; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); const ds = today(d); const c = known.filter(x => x.at === ds).length; per.push([d, c]); mx = Math.max(mx, c); }
   per.forEach(([d, c]) => bars += `<div><b>${c || ''}</b><i style="height:${Math.round(60 * c / mx)}px"></i>${'SMTWTFS'[d.getDay()]}</div>`);
@@ -430,7 +453,7 @@ function renderWords(){
   let list = '', last = null;
   rows.slice(0, 500).forEach(x => {
     if (WF === 'known' && x.at !== last){ last = x.at; list += `<div class="dh">${x.at ? dayLabel(x.at) : 'Earlier'}</div>`; }
-    list += `<div class="li lw" data-k="${esc(x.key)}"><span style="flex:1">${S.lang !== 'ms' ? `<span>${esc(x.en || '…')}</span><br>` : ''}${S.lang !== 'en' ? `<small>${esc(x.ms || '—')}</small><br>` : ''}<span class="ref">${x.s}. ${esc(meta(x.s)[1])}${x.v ? ' · ' + x.s + ':' + x.v : ''}</span></span><span class="ar">${esc(x.ar || x.key.slice(x.key.indexOf(':') + 1))}</span></div>`;
+    list += `<div class="li lw" data-k="${esc(x.key)}"><span style="flex:1">${S.lang !== 'ms' ? `<span>${esc(x.en || '…')}</span><br>` : ''}${S.lang !== 'en' ? `<small>${esc(x.ms || '—')}</small><br>` : ''}<span class="ref">${x.s}. ${esc(meta(x.s)[1])}${x.v ? ' · ' + x.s + ':' + x.v : ''}</span></span><span class="ar">${esc(x.ar || x.key)}</span></div>`;
   });
   if (!rows.length) list = `<p class="note">${q ? 'No match.' : WF === 'known' ? 'No learned words yet. Use Learn, or tap a word in Read and mark it as known.' : 'No words in progress.'}</p>`;
   $('#v-words').innerHTML = `
@@ -439,19 +462,21 @@ function renderWords(){
       <div class="stat"><b>${nToday}</b><span>today</span></div>
       <div class="stat"><b>${nWeek}</b><span>last 7 days</span></div>
     </div>
+    <div class="panel"><h3>Across the whole Quran</h3><div class="note">${FORMS ? `Your ${known.length} learned words appear <b>${occ.toLocaleString()}</b> times in the Quran: <b>${(100 * occ / TOTAL).toFixed(1)}%</b> of all its words. Each repeat of a learned word counts as learned.` : 'Counting…'}</div><div class="bar"><i style="width:${FORMS ? Math.min(100, 100 * occ / TOTAL) : 0}%"></i></div></div>
     <div class="panel"><h3>Words learned per day</h3><div class="bars">${bars}</div></div>
     <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Learned (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button></div>
     <input class="search" id="wq" placeholder="Search meaning, Arabic or surah" value="${esc(WQ)}" autocomplete="off">
     <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>
-    <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Tap a word to change it.</p>`;
+    <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Learning a word once marks every place the same Arabic word appears. Tap a word to change it.</p>`;
   document.querySelectorAll('#v-words .chips button').forEach(b => b.onclick = () => { WF = b.dataset.f; buzz(); renderWords(); });
   $('#wq').oninput = e => { WQ = e.target.value; const pos = e.target.selectionStart; renderWords(); const i = $('#wq'); i.focus(); i.setSelectionRange(pos, pos); };
   $('#wl').onclick = e => { const el = e.target.closest('.lw'); if (!el) return; const k = el.dataset.k, p = P[k], kn = p.box >= KNOWN_BOX;
     openSheet(`<div class="ar">${esc(p.ar || '')}</div><div class="row" style="font-size:18px">${esc(p.en || '')}</div><div class="row" style="font-size:18px;color:var(--gold2)">${esc(p.ms || '')}</div>
-      <div class="row note">Surah ${k.split(':')[0]}${p.v ? ', verse ' + p.v : ''}${p.at ? ' · learned ' + dayLabel(p.at) : ''}</div>
+      <div class="row note">${p.s ? 'First learned in surah ' + p.s : ''}${p.v ? ', verse ' + p.v : ''}${timesIn(k) ? ' · appears ' + timesIn(k) + '× in the Quran' : ''}${p.at ? ' · learned ' + dayLabel(p.at) : ''}</div>
       <button class="btn" id="mk">${kn ? 'Mark as still learning' : 'Mark as learned'}</button><button class="btn" id="cl">Close</button>`);
     $('#mk').onclick = () => { p.box = kn ? 1 : KNOWN_BOX; p.last = Date.now(); if (kn) delete p.at; else p.at = today(); save(); closeSheet(); cur = null; renderAll(); toast(kn ? 'Back to learning' : 'Marked as learned ✓'); };
     $('#cl').onclick = closeSheet; };
+  if (!FORMS) loadForms().then(f => { if (f && S.view === 'words') renderWords(); });
   if (!renderWords.filled){ renderWords.filled = true; fillMissing().then(ch => { if (ch && S.view === 'words') renderWords(); }); }
 }
 
@@ -474,6 +499,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.view 
 
 (async () => {
   renderAll();
+  loadForms();
   try { INDEX = await getJSON('data/index.json'); } catch(e){ $('#v-read').innerHTML = '<div class="loading">Could not load the surah list. Check your connection and reopen the app.</div>'; return; }
   go(S.surah >= 1 && S.surah <= 114 ? S.surah : 1);
 })();
