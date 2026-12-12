@@ -385,6 +385,7 @@ function renderProg(){
     <div class="panel"><h3>Last 7 days</h3><div class="week">${wk}</div></div>
     ${others ? `<div class="panel"><h3>Known words by surah</h3><div class="list">${others}</div></div>` : ''}
     <div class="panel"><h3>Words in ${esc(s.name)}${words.length > 300 ? ' (first 300)' : ''}</h3><div class="list">${list}</div></div>
+    <div class="panel"><h3>The whole Quran</h3><div class="note">114 surahs · 6,236 verses · <b>77,439 words</b> (Imam al-Qurtubi's count). Counts differ slightly between scholars because of how joined words are split; this app splits words the way Quran.com does.</div></div>
     <div class="panel note"><h3>Sources</h3>
       Arabic (Uthmani) text: The Noble Qur'an Encyclopedia (quranenc.com), via the open <a href="https://github.com/risan/quran-json">quran-json</a> dataset (CC BY-SA 4.0).
       English verse meaning: Saheeh International, via <a href="https://tanzil.net">tanzil.net</a>.
