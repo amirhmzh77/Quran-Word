@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f7f1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quran Word">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" rel="stylesheet">
+<title>Quran Word</title>
+<meta name="claude:search" content="A phone app for learning the Arabic words of the Quran word by word, starting with Surah Al-Fatihah. All 114 surahs. Each word shows its English and Malay meanings. It has a reading view, flashcards with simple spaced repetition, and a progress page with a daily streak. Dark green and gold theme.">
+<style>
+:root{--bg:#f3f7f1;--card:#ffffff;--card2:#e7f3ec;--gold:#c9b8ec;--gold2:#7a5fb5;--tx:#2f3a35;--mut:#7d8a83;--red:#f4c7c3;--grn:#8fd3ac;--peach:#ffe3d3;--line:#00000012}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+body{min-height:100dvh;padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+.ar{font-family:"Amiri Quran","Geeza Pro","Noto Naskh Arabic","Traditional Arabic",serif;direction:rtl}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 14px 8px;border-bottom:1px solid var(--line)}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:18px;margin:0;color:var(--gold2);letter-spacing:.3px}
+.seg{display:flex;background:var(--card);border-radius:10px;padding:2px}
+.seg button{border:0;background:none;color:var(--mut);font-size:13px;padding:6px 10px;border-radius:8px;font-weight:600}
+.seg button.on{background:var(--gold);color:#2f2350}
+.sub{font-size:12px;color:var(--mut);margin-top:4px}
+main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.surah-title{text-align:center;margin:4px 0 14px}
+.surah-title .ar{font-size:30px;color:var(--gold2)}
+.surah-title div{font-size:13px;color:var(--mut)}
+.verse{box-shadow:0 2px 10px #0000000a;background:var(--card);border-radius:14px;padding:10px 8px 10px;margin-bottom:12px}
+.vnum{font-size:11px;color:var(--gold);margin:0 4px 6px;font-weight:700}
+.words{display:flex;flex-wrap:wrap;direction:rtl;gap:6px}
+.w{background:var(--card2);border-radius:10px;padding:6px 8px;text-align:center;min-width:72px;flex:0 1 auto;border:1px solid transparent;cursor:pointer}
+.w .ar{font-size:25px;line-height:1.7;display:block}
+.w .tr{margin-top:4px;font-size:11px;color:var(--mut);direction:ltr;display:block;font-style:italic}
+.w .en,.w .ms{font-size:12.5px;direction:ltr;display:block;line-height:1.3;max-width:120px;margin:2px auto 0}
+.w .en{color:var(--tx)}.w .ms{color:var(--gold2)}
+.w.known{border-color:var(--grn);background:#e3f5ea}
+.w.learning{border-color:var(--gold);background:#f3eefc}
+.vt{font-size:13px;color:var(--mut);margin:8px 4px 0;line-height:1.45}
+.vt b{color:var(--tx);font-weight:600}
+.toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);margin:0 2px 12px}
+.toggle input{width:18px;height:18px;accent-color:var(--gold)}
+/* flashcards */
+.fc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;color:var(--mut)}
+.card{background:var(--card);border-radius:18px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 16px;text-align:center;border:1px solid var(--gold);box-shadow:0 6px 20px #7a5fb51a;cursor:pointer;user-select:none}
+.card .big{font-size:52px;line-height:1.7;color:var(--tx)}
+.card .hint{font-size:13px;color:var(--mut);margin-top:10px}
+.card .meaning{font-size:22px;margin-top:6px}
+.card .meaning.ms{color:var(--gold2)}
+.card .tr{margin-top:12px!important;font-style:italic;color:var(--mut);font-size:15px;margin-top:4px}
+.card .ctx{font-size:12px;color:var(--mut);margin-top:14px}
+.btns{display:flex;gap:10px;margin-top:12px}
+.btns button,.btn{flex:1;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700}
+.again{background:var(--peach);color:#8a4a32}.good{background:var(--grn);color:#1f4a33}
+.btn{background:var(--card2);color:var(--tx);border:1px solid var(--line)!important;width:100%;margin-top:10px;font-size:14px;padding:12px}
+/* progress */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:12px;padding:12px 6px;text-align:center}
+.stat b{display:block;font-size:24px;color:var(--gold2)}
+.stat:nth-child(1){background:#e3f5ea}.stat:nth-child(2){background:#f0eafb}.stat:nth-child(3){background:var(--peach)}
+.stat span{font-size:12px;color:var(--mut)}
+.bar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--grn))}
+.panel{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px}
+.panel h3{margin:0 0 6px;font-size:14px;color:var(--gold2)}
+.week{display:flex;justify-content:space-between;gap:4px}
+.day{flex:1;text-align:center;font-size:11px;color:var(--mut)}
+.day i{display:block;width:26px;height:26px;margin:4px auto 0;border-radius:50%;background:var(--card2);line-height:26px;font-style:normal;color:#1f4a33;font-weight:700}
+.day i.on{background:var(--grn)}
+.list{font-size:14px}
+.li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);gap:8px}
+.li .ar{font-size:22px}
+.li small{color:var(--mut)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.note{font-size:11.5px;color:var(--mut);line-height:1.5}
+.note a{color:var(--gold2)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#ffffff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:10px 0 12px;font-size:12px;font-weight:600}
+nav button .ic{display:block;font-size:20px;margin-bottom:2px}
+nav button.on{color:var(--gold2)}
+/* sheet */
+.sheet-bg{position:fixed;inset:0;background:#2f3a3555;display:none;z-index:9}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));z-index:10;transform:translateY(110%);transition:transform .2s;max-width:640px;margin:0 auto}
+.sheet.on{transform:none}
+.sheet .ar{font-size:44px;text-align:center;line-height:1.7}
+.sheet .row{text-align:center;margin:4px 0}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--gold);color:#2f2350;padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+.surah-btn{border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:600;margin-top:6px;display:inline-flex;gap:6px;align-items:center}
+.search{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);margin-bottom:8px}
+.slist{max-height:60dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.si{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.si .num{width:30px;height:30px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
+.si .nm{flex:1}.si .nm small{display:block;color:var(--mut);font-size:12px}
+.si .ar{font-size:20px}
+.si.cur{background:#f0eafb;border-radius:10px}
+.badge{font-size:10px;background:var(--peach);color:#8a4a32;border-radius:6px;padding:1px 5px;margin-left:4px}
+.w .ms.fb{color:var(--mut);font-style:italic}
+.more{display:block;width:100%;margin:6px 0 14px}
+.loading{text-align:center;color:var(--mut);padding:40px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>Quran Word</h1>
+    <div class="seg" id="langSeg">
+      <button data-l="en">EN</button><button data-l="ms">BM</button><button data-l="both">Both</button>
+    </div>
+  </div>
+  <div class="hrow">
+    <button class="surah-btn" id="surahBtn">📖 <span id="surahName">…</span> ▾</button>
+    <div class="sub" id="subline"></div>
+  </div>
+</header>
+
+<main>
+  <section class="view on" id="v-read"></section>
+
+  <section class="view" id="v-learn">
+    <div class="fc-top">
+      <span id="fcCount"></span>
+      <div class="seg" id="dirSeg"><button data-d="ar">Arabic → Meaning</button><button data-d="mean">Meaning → Arabic</button></div>
+    </div>
+    <div class="card" id="card"></div>
+    <div class="btns" id="fcBtns" style="visibility:hidden">
+      <button class="again" id="bAgain">Again</button>
+      <button class="good" id="bGood">I knew it</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-prog"></section>
+</main>
+
+<nav>
+  <button data-v="read" class="on"><span class="ic">📖</span>Read</button>
+  <button data-v="learn"><span class="ic">🃏</span>Learn</button>
+  <button data-v="prog"><span class="ic">📈</span>Progress</button>
+</nav>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
+const PAGE = 25;       // verses rendered at a time in Read
+
+// ---------- storage ----------
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let S = Object.assign({ lang:'both', dir:'ar', showVerse:true, surah:1, view:'read' }, LS.get('qw.settings', {}));
+let P = LS.get('qw.progress', {});   // "surah:arabic" -> {box, n, last}
+let D = LS.get('qw.days', {});       // 'YYYY-MM-DD' -> reviews
+const save = () => { LS.set('qw.settings', S); LS.set('qw.progress', P); LS.set('qw.days', D); };
+
+const today = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const buzz = (ms = 12) => { try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} };
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1800); }
+
+// ---------- data ----------
+let INDEX = [];            // [n, name, arabic, meaning, verses, words, malayWords]
+const CACHE = {};          // n -> surah
+let CUR = null;            // current surah object
+const W = a => ({ ar:a[0], tr:a[1], en:a[2], ms:a[3] || '' });
+
+async function getJSON(u){ const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+async function loadSurah(n){
+  if (!CACHE[n]){
+    const s = await getJSON('data/s' + n + '.json');
+    s.verses.forEach(v => v.w = v.w.map(W));
+    CACHE[n] = s;
+  }
+  return CACHE[n];
+}
+const meta = n => INDEX[n-1] || [n, '', '', '', 0, 0, 0];
+const keyOf = (s, w) => s.n + ':' + w.ar;
+
+let UW = null; // unique words of CUR
+function uniqueWords(){
+  if (UW) return UW;
+  const seen = new Map();
+  CUR.verses.forEach(v => v.w.forEach((w, i) => {
+    const k = keyOf(CUR, w);
+    if (!seen.has(k)) seen.set(k, Object.assign({ key:k, verse:v.n, pos:i+1 }, w));
+  }));
+  return UW = [...seen.values()];
+}
+const stateOf = k => { const p = P[k]; if (!p || !p.n) return 'new'; return p.box >= KNOWN_BOX ? 'known' : 'learning'; };
+
+function msHTML(w, cls){
+  return w.ms ? `<span class="ms ${cls}">${esc(w.ms)}</span>` : `<span class="ms fb ${cls}">${S.lang === 'ms' ? esc(w.en) + ' (EN)' : 'BM belum ada'}</span>`;
+}
+function meaningHTML(w){
+  let h = '';
+  if (S.lang !== 'ms') h += `<span class="en">${esc(w.en)}</span>`;
+  if (S.lang !== 'en') h += msHTML(w, '');
+  return h;
+}
+
+// ---------- read view ----------
+let shown = PAGE;
+function verseHTML(v){
+  let h = `<div class="verse"><div class="vnum">${CUR.n}:${v.n}</div><div class="words">`;
+  v.w.forEach((w, i) => {
+    h += `<div class="w ${stateOf(keyOf(CUR, w))}" data-v="${v.n}" data-i="${i}"><span class="ar">${esc(w.ar)}</span>${meaningHTML(w)}</div>`;
+  });
+  h += `</div>`;
+  if (S.showVerse){
+    if (S.lang !== 'ms') h += `<div class="vt"><b>EN</b> ${esc(v.en)}</div>`;
+    if (S.lang !== 'en' && v.ms) h += `<div class="vt"><b>BM</b> ${esc(v.ms)}</div>`;
+  }
+  return h + `</div>`;
+}
+function renderRead(){
+  const s = CUR, m = meta(s.n);
+  let h = `<div class="surah-title"><div class="ar">${esc(s.ar)}</div><div>${s.n}. ${esc(s.name)} · ${esc(m[3])} · ${m[4]} verses</div></div>`;
+  if (m[6] < m[5]) h += `<p class="note" style="text-align:center">Malay word meanings for this surah are not ready yet (${m[6]}/${m[5]}). English is shown meanwhile.</p>`;
+  h += `<label class="toggle"><input type="checkbox" id="showVerse" ${S.showVerse ? 'checked' : ''}> Show full verse meaning</label>`;
+  h += s.verses.slice(0, shown).map(verseHTML).join('');
+  if (shown < s.verses.length) h += `<button class="btn more" id="more">Show more verses (${shown}/${s.verses.length})</button>`;
+  h += `<p class="note">Green = known, lavender = learning. Tap a word to see it bigger and mark it.</p>`;
+  $('#v-read').innerHTML = h;
+  $('#showVerse').onchange = e => { S.showVerse = e.target.checked; save(); renderRead(); };
+  const mo = $('#more'); if (mo) mo.onclick = () => { shown += PAGE; const y = window.scrollY; renderRead(); window.scrollTo(0, y); };
+}
+$('#v-read').addEventListener('click', e => {
+  const el = e.target.closest('.w'); if (!el) return;
+  const v = CUR.verses.find(x => x.n == el.dataset.v); openWord(v, v.w[+el.dataset.i]);
+});
+
+function openSheet(html){ $('#sheet').innerHTML = html; $('#sheet').classList.add('on'); $('#sheetBg').style.display = 'block'; }
+function closeSheet(){ $('#sheet').classList.remove('on'); $('#sheetBg').style.display = 'none'; }
+$('#sheetBg').onclick = closeSheet;
+
+function openWord(v, w){
+  buzz();
+  const k = keyOf(CUR, w), st = stateOf(k);
+  openSheet(`<div class="ar">${esc(w.ar)}</div>
+    <div class="row" style="font-size:18px">${esc(w.en)}</div>
+    <div class="row" style="font-size:18px;color:var(--gold2)">${w.ms ? esc(w.ms) : '<span class="note">BM belum ada</span>'}</div>
+    <div class="row note">Surah ${CUR.n}, verse ${v.n} · status: ${st}</div>
+    <button class="btn" id="mk">${st === 'known' ? 'Mark as still learning' : 'Mark as known'}</button>
+    <button class="btn" id="cl">Close</button>`);
+  $('#mk').onclick = () => {
+    const p = P[k] || { box:0, n:0 };
+    p.box = st === 'known' ? 1 : KNOWN_BOX;
+    p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; save();
+    closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓');
+  };
+  $('#cl').onclick = closeSheet;
+}
+
+// ---------- surah picker ----------
+function openPicker(){
+  openSheet(`<input class="search" id="q" placeholder="Search surah name or number" autocomplete="off"><div class="slist" id="sl"></div>`);
+  const draw = q => {
+    q = (q || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    $('#sl').innerHTML = INDEX.filter(m => !q || String(m[0]) === q || (m[1] + m[3]).toLowerCase().replace(/[^a-z0-9]/g, '').includes(q)).map(m =>
+      `<div class="si ${m[0] === S.surah ? 'cur' : ''}" data-n="${m[0]}"><span class="num">${m[0]}</span><span class="nm">${esc(m[1])}${m[6] >= m[5] ? '<span class="badge">BM</span>' : ''}<small>${esc(m[3])} · ${m[4]} verses</small></span><span class="ar">${esc(m[2])}</span></div>`).join('');
+  };
+  draw('');
+  $('#q').oninput = e => draw(e.target.value);
+  $('#sl').onclick = e => { const el = e.target.closest('.si'); if (el){ closeSheet(); go(+el.dataset.n); } };
+  const c = $('#sl .cur'); if (c) c.scrollIntoView({ block:'center' });
+}
+$('#surahBtn').onclick = openPicker;
+
+async function go(n){
+  S.surah = n; save(); shown = PAGE; cur = null; flipped = false; UW = null;
+  $('#surahName').textContent = n + '. ' + meta(n)[1];
+  $('#v-read').innerHTML = $('#v-prog').innerHTML = '<div class="loading">Loading…</div>';
+  try { CUR = await loadSurah(n); }
+  catch(e){ $('#v-read').innerHTML = '<div class="loading">Could not load this surah. Check your connection and try again.</div>'; return; }
+  window.scrollTo(0, 0); renderAll();
+}
+
+// ---------- flashcards (simple Leitner boxes) ----------
+let cur = null, flipped = false, lastKey = null;
+function pickCard(){
+  const words = uniqueWords();
+  let best = null, bp = null;
+  for (const w of words){ // lowest box, then least recently seen, then order in the surah
+    if (w.key === lastKey && words.length > 1) continue;
+    const p = P[w.key] || { box:0, last:0 };
+    if (!best || p.box < bp.box || (p.box === bp.box && (p.last || 0) < (bp.last || 0))){ best = w; bp = p; }
+  }
+  return best;
+}
+function renderLearn(){
+  const words = uniqueWords();
+  const known = words.filter(w => stateOf(w.key) === 'known').length;
+  $('#fcCount').textContent = `${known}/${words.length} known`;
+  document.querySelectorAll('#dirSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.dir));
+  if (!cur) cur = pickCard();
+  const w = cur, card = $('#card');
+  const v = CUR.verses.find(x => x.n === w.verse);
+  const ctx = `From ${CUR.n}:${w.verse} · <span class="ar" style="font-size:18px">${esc(v.w.map(x => x.ar).join(' '))}</span>`;
+  const m = (S.lang !== 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '') + (S.lang !== 'en' ? (w.ms ? `<div class="meaning ms">${esc(w.ms)}</div>` : (S.lang === 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '')) : '');
+  if (S.dir === 'ar'){
+    card.innerHTML = flipped
+      ? `<div class="ar big" style="font-size:40px">${esc(w.ar)}</div>${m}<div class="ctx">${ctx}</div>`
+      : `<div class="ar big">${esc(w.ar)}</div><div class="hint">Tap to see the meaning</div>`;
+  } else {
+    card.innerHTML = flipped
+      ? `${m}<div class="ar big" style="font-size:44px">${esc(w.ar)}</div><div class="ctx">${ctx}</div>`
+      : `${m}<div class="hint">Picture the Arabic word, then tap</div>`;
+  }
+  $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
+}
+$('#card').onclick = () => { if (!flipped){ flipped = true; buzz(); renderLearn(); } };
+function answer(good){
+  const k = cur.key, before = stateOf(k);
+  const p = P[k] || { box:0, n:0 };
+  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p;
+  const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
+  if (good && before !== 'known' && stateOf(k) === 'known'){
+    toast('New word known ✓ ' + cur.ar);
+    if (uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
+  }
+  lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
+}
+$('#bAgain').onclick = () => answer(false);
+$('#bGood').onclick = () => answer(true);
+document.querySelectorAll('#dirSeg button').forEach(b => b.onclick = () => { S.dir = b.dataset.d; flipped = false; save(); renderLearn(); });
+
+// ---------- progress ----------
+function streak(){
+  let n = 0; const d = new Date();
+  if (!D[today(d)]) d.setDate(d.getDate() - 1); // today not done yet doesn't break the streak
+  while (D[today(d)]){ n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function renderProg(){
+  const s = CUR, words = uniqueWords();
+  const c = { new:0, learning:0, known:0 }; words.forEach(w => c[stateOf(w.key)]++);
+  const pct = Math.round(100 * c.known / words.length);
+  const totalRev = Object.values(D).reduce((a, b) => a + b, 0);
+  const allKnown = Object.values(P).filter(p => p.n && p.box >= KNOWN_BOX).length;
+  const bySurah = {}; Object.keys(P).forEach(k => { if (P[k].n && P[k].box >= KNOWN_BOX){ const n = k.split(':')[0]; bySurah[n] = (bySurah[n] || 0) + 1; } });
+  let wk = '';
+  for (let i = 6; i >= 0; i--){
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const on = D[today(d)];
+    wk += `<div class="day">${'SMTWTFS'[d.getDay()]}<i class="${on ? 'on' : ''}">${on ? '✓' : ''}</i></div>`;
+  }
+  const col = { new:'#d5ddd8', learning:'var(--gold)', known:'var(--grn)' };
+  const list = words.slice(0, 300).map(w => { const st = stateOf(w.key); return `<div class="li"><span class="dot" style="background:${col[st]}"></span><span style="flex:1"><span>${esc(w.en)}</span><br><small>${esc(w.ms || '—')}</small></span><span class="ar">${esc(w.ar)}</span></div>`; }).join('');
+  const others = Object.keys(bySurah).map(Number).sort((a, b) => a - b).map(n => `<div class="li"><span>${n}. ${esc(meta(n)[1])}</span><small>${bySurah[n]} known</small></div>`).join('');
+  $('#v-prog').innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${allKnown}</b><span>words known</span></div>
+      <div class="stat"><b>${c.learning}</b><span>learning here</span></div>
+      <div class="stat"><b>${streak()}</b><span>day streak</span></div>
+    </div>
+    <div class="panel"><h3>${esc(s.name)} · ${pct}% known</h3><div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="note">${c.new} new · ${c.learning} learning · ${c.known} known of ${words.length} unique words · ${totalRev} reviews in total</div></div>
+    <div class="panel"><h3>Last 7 days</h3><div class="week">${wk}</div></div>
+    ${others ? `<div class="panel"><h3>Known words by surah</h3><div class="list">${others}</div></div>` : ''}
+    <div class="panel"><h3>Words in ${esc(s.name)}${words.length > 300 ? ' (first 300)' : ''}</h3><div class="list">${list}</div></div>
+    <div class="panel note"><h3>Sources</h3>
+      Arabic (Uthmani) text: The Noble Qur'an Encyclopedia (quranenc.com), via the open <a href="https://github.com/risan/quran-json">quran-json</a> dataset (CC BY-SA 4.0).
+      English verse meaning: Saheeh International, via <a href="https://tanzil.net">tanzil.net</a>.
+      English word meanings: Quran.com word-by-word data, via the npm package @kmaslesa/holy-quran-word-by-word-full-data.
+      Malay word and verse meanings: draft written for this app; please check against a trusted teacher.
+    </div>
+    <button class="btn" id="reset">Reset progress</button>`;
+  $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; save(); cur = null; renderAll(); toast('Progress reset'); };
+}
+
+// ---------- shell ----------
+function subline(){ const words = uniqueWords(), known = words.filter(w => stateOf(w.key) === 'known').length; return `${known}/${words.length} words known`; }
+function renderAll(){
+  document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.l === S.lang));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + S.view));
+  if (!CUR) return;
+  $('#surahName').textContent = CUR.n + '. ' + CUR.name;
+  $('#subline').textContent = subline();
+  if (S.view === 'read') renderRead();
+  if (S.view === 'learn') renderLearn();
+  if (S.view === 'prog') renderProg();
+}
+document.querySelectorAll('#langSeg button').forEach(b => b.onclick = () => { S.lang = b.dataset.l; save(); buzz(); renderAll(); });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.view = b.dataset.v; save(); buzz(); window.scrollTo(0, 0); renderAll(); });
+
+(async () => {
+  renderAll();
+  try { INDEX = await getJSON('data/index.json'); } catch(e){ $('#v-read').innerHTML = '<div class="loading">Could not load the surah list. Check your connection and reopen the app.</div>'; return; }
+  go(S.surah >= 1 && S.surah <= 114 ? S.surah : 1);
+})();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+}
+</script>
+</body>
+</html>
