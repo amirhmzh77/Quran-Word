@@ -165,6 +165,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
+const APP_VERSION = '28';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -327,7 +328,7 @@ async function go(n){
 // ---------- flashcards (simple Leitner boxes) ----------
 let cur = null, flipped = false, lastKey = null;
 let AGAIN = [], turn = 0;   // words answered "Again" come back after a few other cards
-const AGAIN_GAP = 3;
+const AGAIN_GAP = 2;
 function pickCard(){
   const words = uniqueWords();
   const di = AGAIN.findIndex(a => a.due <= turn && a.key !== lastKey);
@@ -373,6 +374,7 @@ function answer(good){
     if (uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
+  if (!good) toast('Again: it will come back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
 }
 $('#bAgain').onclick = () => answer(false);
@@ -422,7 +424,8 @@ function renderProg(){
       Malay word meanings: draft written for this app (no open Malay word-by-word source exists); please check against a trusted teacher.
       The Arabic was checked word for word against the King Fahd Complex (Madinah) Uthmani Hafs text.
     </div>
-    <button class="btn" id="reset">Reset progress</button>`;
+    <button class="btn" id="reset">Reset progress</button>
+    <p class="note" style="text-align:center">App version ${APP_VERSION}</p>`;
   $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; save(); cur = null; renderAll(); toast('Progress reset'); };
 }
 
@@ -511,7 +514,12 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.view 
 })();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  }).catch(() => {});
+  let reloaded = false, hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded){ reloaded = true; location.reload(); } hadController = true; });
 }
 }
 </script>
