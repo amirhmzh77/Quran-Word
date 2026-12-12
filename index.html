@@ -316,7 +316,7 @@ function openPicker(){
 $('#surahBtn').onclick = openPicker;
 
 async function go(n){
-  S.surah = n; save(); shown = PAGE; cur = null; flipped = false; UW = null;
+  S.surah = n; save(); shown = PAGE; cur = null; flipped = false; UW = null; AGAIN = [];
   $('#surahName').textContent = n + '. ' + meta(n)[1];
   $('#v-read').innerHTML = $('#v-prog').innerHTML = '<div class="loading">Loading…</div>';
   try { CUR = await loadSurah(n); }
@@ -326,8 +326,12 @@ async function go(n){
 
 // ---------- flashcards (simple Leitner boxes) ----------
 let cur = null, flipped = false, lastKey = null;
+let AGAIN = [], turn = 0;   // words answered "Again" come back after a few other cards
+const AGAIN_GAP = 3;
 function pickCard(){
   const words = uniqueWords();
+  const di = AGAIN.findIndex(a => a.due <= turn && a.key !== lastKey);
+  if (di >= 0){ const k = AGAIN.splice(di, 1)[0].key, w = words.find(x => x.key === k); if (w) return w; }
   let best = null, bp = null;
   for (const w of words){ // lowest box, then least recently seen, then order in the surah
     if (w.key === lastKey && words.length > 1) continue;
@@ -358,6 +362,7 @@ function renderLearn(){
   $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
 }
 $('#card').onclick = () => { if (!flipped){ flipped = true; buzz(); renderLearn(); } };
+const words_len = () => uniqueWords().length;
 function answer(good){
   const k = cur.key, before = stateOf(k);
   const p = P[k] || { box:0, n:0 };
@@ -367,6 +372,7 @@ function answer(good){
     toast('New word known ✓ ' + cur.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
     if (uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
+  turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
 }
 $('#bAgain').onclick = () => answer(false);
