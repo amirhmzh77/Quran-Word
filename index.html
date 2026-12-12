@@ -77,6 +77,16 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .day i{display:block;width:26px;height:26px;margin:4px auto 0;border-radius:50%;background:var(--card2);line-height:26px;font-style:normal;color:#1f4a33;font-weight:700}
 .day i.on{background:var(--grn)}
 .list{font-size:14px}
+.chips{display:flex;gap:6px;margin-bottom:8px}
+.chips button{flex:1;border:0;border-radius:10px;padding:8px 4px;font-weight:600;font-size:13px;background:var(--card);color:var(--mut)}
+.chips button.on{background:var(--gold);color:#2f2350}
+.dh{font-size:12px;font-weight:700;color:var(--gold2);margin:12px 0 2px;text-transform:uppercase;letter-spacing:.5px}
+.lw{cursor:pointer}
+.lw .ref{font-size:11px;color:var(--mut)}
+.bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:6px}
+.bars div{flex:1;text-align:center;font-size:11px;color:var(--mut);display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.bars i{display:block;background:var(--grn);border-radius:6px 6px 2px 2px;min-height:3px;margin-bottom:3px}
+.bars b{font-size:11px;color:var(--tx)}
 .li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);gap:8px}
 .li .ar{font-size:22px}
 .li small{color:var(--mut)}
@@ -139,11 +149,13 @@ nav button.on{color:var(--gold2)}
   </section>
 
   <section class="view" id="v-prog"></section>
+  <section class="view" id="v-words"></section>
 </main>
 
 <nav>
   <button data-v="read" class="on"><span class="ic">📖</span>Read</button>
   <button data-v="learn"><span class="ic">🃏</span>Learn</button>
+  <button data-v="words"><span class="ic">⭐</span>My Words</button>
   <button data-v="prog"><span class="ic">📈</span>Progress</button>
 </nav>
 
@@ -200,6 +212,7 @@ function uniqueWords(){
   }));
   return UW = [...seen.values()];
 }
+function stamp(k, w, v){ const p = P[k]; if (!p) return; p.ar = w.ar; p.en = w.en; p.ms = w.ms; if (v) p.v = v; if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
 const stateOf = k => { const p = P[k]; if (!p || !p.n) return 'new'; return p.box >= KNOWN_BOX ? 'known' : 'learning'; };
 
 function msHTML(w, cls){
@@ -259,7 +272,7 @@ function openWord(v, w){
   $('#mk').onclick = () => {
     const p = P[k] || { box:0, n:0 };
     p.box = st === 'known' ? 1 : KNOWN_BOX;
-    p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; save();
+    p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
     closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓');
   };
   $('#cl').onclick = closeSheet;
@@ -326,7 +339,7 @@ $('#card').onclick = () => { if (!flipped){ flipped = true; buzz(); renderLearn(
 function answer(good){
   const k = cur.key, before = stateOf(k);
   const p = P[k] || { box:0, n:0 };
-  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p;
+  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p; stamp(k, cur, cur.verse);
   const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
   if (good && before !== 'known' && stateOf(k) === 'known'){
     toast('New word known ✓ ' + cur.ar);
@@ -382,6 +395,63 @@ function renderProg(){
   $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; save(); cur = null; renderAll(); toast('Progress reset'); };
 }
 
+// ---------- my words ----------
+let WF = 'known', WQ = '';
+async function fillMissing(){ // older entries saved before meanings were stored
+  const need = [...new Set(Object.keys(P).filter(k => P[k].n && !P[k].en).map(k => +k.split(':')[0]))];
+  if (!need.length) return false;
+  for (const n of need){
+    try { const s = await loadSurah(n);
+      s.verses.forEach(v => v.w.forEach(w => { const k = n + ':' + w.ar, p = P[k]; if (p && p.n && !p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; p.v = v.n; } }));
+    } catch(e){}
+  }
+  Object.keys(P).forEach(k => { const p = P[k]; if (p.n && p.box >= KNOWN_BOX && !p.at) p.at = today(new Date(p.last || Date.now())); });
+  save(); return true;
+}
+function dayLabel(d){
+  const t = today(), y = new Date(); y.setDate(y.getDate() - 1);
+  if (d === t) return 'Today'; if (d === today(y)) return 'Yesterday';
+  const [Y, M, Dd] = d.split('-').map(Number); return new Date(Y, M-1, Dd).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
+}
+function renderWords(){
+  const all = Object.keys(P).filter(k => P[k].n).map(k => Object.assign({ key:k, s:+k.split(':')[0] }, P[k]));
+  const known = all.filter(x => x.box >= KNOWN_BOX), learning = all.filter(x => x.box < KNOWN_BOX);
+  const t = today(), wk = new Date(); wk.setDate(wk.getDate() - 6); const wks = today(wk);
+  const nToday = known.filter(x => x.at === t).length, nWeek = known.filter(x => x.at && x.at >= wks).length;
+  let bars = '', mx = 1; const per = [];
+  for (let i = 6; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); const ds = today(d); const c = known.filter(x => x.at === ds).length; per.push([d, c]); mx = Math.max(mx, c); }
+  per.forEach(([d, c]) => bars += `<div><b>${c || ''}</b><i style="height:${Math.round(60 * c / mx)}px"></i>${'SMTWTFS'[d.getDay()]}</div>`);
+  const q = WQ.trim().toLowerCase();
+  let rows = (WF === 'known' ? known : learning).filter(x => !q || (x.en || '').toLowerCase().includes(q) || (x.ms || '').toLowerCase().includes(q) || (x.ar || '').includes(WQ.trim()) || meta(x.s)[1].toLowerCase().includes(q));
+  rows.sort((a, b) => (b.at || '').localeCompare(a.at || '') || (b.last || 0) - (a.last || 0));
+  let list = '', last = null;
+  rows.slice(0, 500).forEach(x => {
+    if (WF === 'known' && x.at !== last){ last = x.at; list += `<div class="dh">${x.at ? dayLabel(x.at) : 'Earlier'}</div>`; }
+    list += `<div class="li lw" data-k="${esc(x.key)}"><span style="flex:1">${S.lang !== 'ms' ? `<span>${esc(x.en || '…')}</span><br>` : ''}${S.lang !== 'en' ? `<small>${esc(x.ms || '—')}</small><br>` : ''}<span class="ref">${x.s}. ${esc(meta(x.s)[1])}${x.v ? ' · ' + x.s + ':' + x.v : ''}</span></span><span class="ar">${esc(x.ar || x.key.slice(x.key.indexOf(':') + 1))}</span></div>`;
+  });
+  if (!rows.length) list = `<p class="note">${q ? 'No match.' : WF === 'known' ? 'No learned words yet. Use Learn, or tap a word in Read and mark it as known.' : 'No words in progress.'}</p>`;
+  $('#v-words').innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${known.length}</b><span>words learned</span></div>
+      <div class="stat"><b>${nToday}</b><span>today</span></div>
+      <div class="stat"><b>${nWeek}</b><span>last 7 days</span></div>
+    </div>
+    <div class="panel"><h3>Words learned per day</h3><div class="bars">${bars}</div></div>
+    <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Learned (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button></div>
+    <input class="search" id="wq" placeholder="Search meaning, Arabic or surah" value="${esc(WQ)}" autocomplete="off">
+    <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>
+    <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Tap a word to change it.</p>`;
+  document.querySelectorAll('#v-words .chips button').forEach(b => b.onclick = () => { WF = b.dataset.f; buzz(); renderWords(); });
+  $('#wq').oninput = e => { WQ = e.target.value; const pos = e.target.selectionStart; renderWords(); const i = $('#wq'); i.focus(); i.setSelectionRange(pos, pos); };
+  $('#wl').onclick = e => { const el = e.target.closest('.lw'); if (!el) return; const k = el.dataset.k, p = P[k], kn = p.box >= KNOWN_BOX;
+    openSheet(`<div class="ar">${esc(p.ar || '')}</div><div class="row" style="font-size:18px">${esc(p.en || '')}</div><div class="row" style="font-size:18px;color:var(--gold2)">${esc(p.ms || '')}</div>
+      <div class="row note">Surah ${k.split(':')[0]}${p.v ? ', verse ' + p.v : ''}${p.at ? ' · learned ' + dayLabel(p.at) : ''}</div>
+      <button class="btn" id="mk">${kn ? 'Mark as still learning' : 'Mark as learned'}</button><button class="btn" id="cl">Close</button>`);
+    $('#mk').onclick = () => { p.box = kn ? 1 : KNOWN_BOX; p.last = Date.now(); if (kn) delete p.at; else p.at = today(); save(); closeSheet(); cur = null; renderAll(); toast(kn ? 'Back to learning' : 'Marked as learned ✓'); };
+    $('#cl').onclick = closeSheet; };
+  if (!renderWords.filled){ renderWords.filled = true; fillMissing().then(ch => { if (ch && S.view === 'words') renderWords(); }); }
+}
+
 // ---------- shell ----------
 function subline(){ const words = uniqueWords(), known = words.filter(w => stateOf(w.key) === 'known').length; return `${known}/${words.length} words known`; }
 function renderAll(){
@@ -394,6 +464,7 @@ function renderAll(){
   if (S.view === 'read') renderRead();
   if (S.view === 'learn') renderLearn();
   if (S.view === 'prog') renderProg();
+  if (S.view === 'words') renderWords();
 }
 document.querySelectorAll('#langSeg button').forEach(b => b.onclick = () => { S.lang = b.dataset.l; save(); buzz(); renderAll(); });
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.view = b.dataset.v; save(); buzz(); window.scrollTo(0, 0); renderAll(); });
