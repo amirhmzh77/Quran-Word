@@ -390,7 +390,9 @@ function renderProg(){
       Arabic (Uthmani) text: The Noble Qur'an Encyclopedia (quranenc.com), via the open <a href="https://github.com/risan/quran-json">quran-json</a> dataset (CC BY-SA 4.0).
       English verse meaning: Saheeh International, via <a href="https://tanzil.net">tanzil.net</a>.
       English word meanings: Quran.com word-by-word data, via the npm package @kmaslesa/holy-quran-word-by-word-full-data.
-      Malay word and verse meanings: draft written for this app; please check against a trusted teacher.
+      Malay verse meaning: Abdullah Muhammad Basmeih (the Tafsir Pimpinan Ar-Rahman translation), via <a href="https://tanzil.net">tanzil.net</a>, the same Malay translation Quran.com uses. Free for non-commercial use, unchanged.
+      Malay word meanings: draft written for this app (no open Malay word-by-word source exists); please check against a trusted teacher.
+      The Arabic was checked word for word against the King Fahd Complex (Madinah) Uthmani Hafs text.
     </div>
     <button class="btn" id="reset">Reset progress</button>`;
   $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; save(); cur = null; renderAll(); toast('Progress reset'); };
