@@ -64,6 +64,16 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .done{font-size:15px;line-height:1.6}.done .big{font-size:54px;line-height:1.2}
 .done .row2{display:flex;gap:8px;margin-top:14px;width:100%}
 .done .row2 button{flex:1;border:0;border-radius:12px;padding:12px;font-weight:700;font-size:14px}
+.quiz{width:100%;text-align:left}
+.quiz .qh{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:6px}
+.quiz .qq{text-align:center;margin:10px 0 14px}
+.quiz .qq .ar{font-size:44px}
+.quiz .qq .mean{font-size:20px;font-weight:700}
+.quiz .opt{display:block;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:11px 12px;margin:7px 0;font-size:16px;text-align:center;color:var(--tx)}
+.quiz .opt.ar{font-size:26px;padding:6px 12px}
+.quiz .opt.ok{background:#d5f2df;border-color:var(--grn)}.quiz .opt.bad{background:#fbe0dc;border-color:var(--red)}
+.quiz .next{width:100%;margin-top:10px;border:0;border-radius:12px;padding:12px;font-weight:700;background:var(--gold);color:#2f2350}
+.quiz .miss{font-size:14px;margin-top:8px}.quiz .miss div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 .fc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;color:var(--mut)}
 .card{background:var(--card);border-radius:18px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 16px;text-align:center;border:1px solid var(--gold);box-shadow:0 6px 20px #7a5fb51a;cursor:pointer;user-select:none}
 .card .big{font-size:52px;line-height:1.7;color:var(--tx)}
@@ -180,7 +190,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -379,7 +389,7 @@ async function startChallenge(more){
 function renderChal(){
   const t = learnedOn(today()), st = chStreak(), pct = Math.min(100, 100 * t / GOAL);
   const done = t >= GOAL;
-  let h = `<div class="top"><div><h3>🎯 10 words a day</h3><div class="meta">${done ? 'Done for today! 🎉' : `${GOAL - t} more to go today`} · 🔥 ${st}-day streak</div></div><div class="num">${t}<small style="font-size:14px;color:var(--mut)">/${GOAL}</small></div></div>
+  let h = `<div class="top"><div><h3>🎯 10 words a day</h3><div class="meta">${done ? 'Done for today! 🎉' : `${GOAL - t} more to go today`} · 🔥 ${st}-day streak${QR[today()] != null ? ` · 🧠 quiz ${QR[today()]}/${GOAL}` : ''}</div></div><div class="num">${t}<small style="font-size:14px;color:var(--mut)">/${GOAL}</small></div></div>
     <div class="bar"><i style="width:${pct}%"></i></div>`;
   if (chActive()){
     h += `<div class="dots">${CH.words.map(w => `<i class="${stateOf(w.key)}"></i>`).join('')}</div>
@@ -389,11 +399,65 @@ function renderChal(){
   }
   $('#chal').innerHTML = h;
   const g = $('#chGo'); if (g) g.onclick = () => startChallenge(false);
-  const x = $('#chExit'); if (x) x.onclick = () => { S.chal = false; save(); cur = null; flipped = false; AGAIN = []; renderLearn(); };
+  const x = $('#chExit'); if (x) x.onclick = () => { QZ = null; S.chal = false; save(); cur = null; flipped = false; AGAIN = []; renderLearn(); };
 }
 function celebrate(){
   try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch(e){}
   toast('🎉 10 words today! Challenge complete · 🔥 ' + chStreak() + '-day streak');
+}
+
+// ---------- quiz on today's 10 words ----------
+let QZ = null;   // {items, i, score, missed, picked}
+let QR = LS.get('qw.quiz', {});   // 'YYYY-MM-DD' -> best score today
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const label = w => S.lang === 'en' ? w.en : S.lang === 'ms' ? (w.ms || w.en) : (w.en + (w.ms ? ' · ' + w.ms : ''));
+function startQuiz(){
+  const words = CH.words, pool = words.concat(uniqueWords());
+  const items = shuffle(words).map((w, i) => {
+    const type = i % 2 ? 'mean' : 'ar';   // half Arabic → meaning, half meaning → Arabic
+    const key = x => type === 'ar' ? label(x) : NK(x.ar);
+    const seen = new Set([key(w)]), wrong = [];
+    for (const x of shuffle(pool)){ const k = key(x); if (!seen.has(k) && x.key !== w.key){ seen.add(k); wrong.push(x); } if (wrong.length === 3) break; }
+    return { w, type, choices:shuffle([w].concat(wrong)) };
+  });
+  QZ = { items, i:0, score:0, missed:[], picked:null }; buzz(); renderLearn();
+}
+function renderQuiz(){
+  const card = $('#card'); $('#fcBtns').style.visibility = 'hidden';
+  if (QZ.i >= QZ.items.length){
+    const n = QZ.items.length, sc = QZ.score, d = today();
+    const stars = sc === n ? '🌟🌟🌟' : sc >= n * 0.7 ? '🌟🌟' : sc >= n * 0.4 ? '🌟' : '💪';
+    card.innerHTML = `<div class="quiz done" style="text-align:center"><div class="big">${stars}</div><b style="font-size:20px">Quiz score: ${sc}/${n}</b><br>${sc === n ? 'Perfect! All 10 words are firmly yours.' : `${n - sc} word${n - sc === 1 ? '' : 's'} went back to practice so you see ${n - sc === 1 ? 'it' : 'them'} again.`}
+      ${QZ.missed.length ? `<div class="miss">${QZ.missed.map(w => `<div><span>${esc(label(w))}</span><span class="ar" style="font-size:22px">${esc(w.ar)}</span></div>`).join('')}</div>` : ''}
+      <div class="row2"><button class="good" id="qzMore">10 more words</button><button class="again" id="qzAgain">${QZ.missed.length ? 'Practise missed' : 'Retake quiz'}</button></div></div>`;
+    $('#qzMore').onclick = () => { QZ = null; startChallenge(true); };
+    $('#qzAgain').onclick = () => { const m = QZ.missed.length; QZ = null; if (m){ cur = null; flipped = false; AGAIN = []; renderLearn(); } else startQuiz(); };
+    return;
+  }
+  const it = QZ.items[QZ.i], w = it.w, pk = QZ.picked;
+  const q = it.type === 'ar' ? `<div class="ar">${esc(w.ar)}</div><div class="note">What does this word mean?</div>` : `<div class="mean">${esc(label(w))}</div><div class="note">Which Arabic word is this?</div>`;
+  const opts = it.choices.map((c, j) => {
+    let cls = 'opt' + (it.type === 'mean' ? ' ar' : '');
+    if (pk != null){ if (c.key === w.key) cls += ' ok'; else if (j === pk) cls += ' bad'; }
+    return `<button class="${cls}" data-j="${j}">${esc(it.type === 'ar' ? label(c) : c.ar)}</button>`;
+  }).join('');
+  card.innerHTML = `<div class="quiz"><div class="qh"><span>🧠 Quiz · question ${QZ.i + 1} of ${QZ.items.length}</span><span>Score ${QZ.score}</span></div><div class="qq">${q}</div>${opts}${pk != null ? `<button class="next" id="qzNext">${QZ.i + 1 < QZ.items.length ? 'Next' : 'See score'}</button>` : ''}</div>`;
+  card.querySelectorAll('.opt').forEach(b => b.onclick = e => {
+    e.stopPropagation(); if (QZ.picked != null) return;
+    const j = +b.dataset.j, ok = it.choices[j].key === w.key; QZ.picked = j;
+    if (ok){ QZ.score++; buzz(15); } else {
+      buzz(40); QZ.missed.push(w);
+      const p = P[w.key]; if (p){ p.box = 1; delete p.at; p.last = Date.now(); save(); }   // back to practice
+    }
+    renderQuiz();
+    if (ok) setTimeout(() => { if (QZ && QZ.picked === j && QZ.items[QZ.i] === it) nextQ(); }, 900);
+  });
+  const nx = $('#qzNext'); if (nx) nx.onclick = e => { e.stopPropagation(); nextQ(); };
+}
+function nextQ(){
+  QZ.i++; QZ.picked = null;
+  if (QZ.i >= QZ.items.length){ const d = today(); QR[d] = Math.max(QR[d] || 0, QZ.score); LS.set('qw.quiz', QR); }
+  renderQuiz(); $('#subline').textContent = subline();
 }
 
 // ---------- flashcards (simple Leitner boxes) ----------
@@ -419,16 +483,18 @@ function renderLearn(){
   const known = words.filter(w => stateOf(w.key) === 'known').length;
   $('#fcCount').textContent = ch ? `Challenge: ${known}/${words.length} learned` : `${known}/${words.length} known`;
   document.querySelectorAll('#dirSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.dir));
+  if (QZ && ch){ renderQuiz(); return; }
   if (cur && ch && stateOf(cur.key) === 'known') cur = null;
   if (!cur) cur = pickCard();
   const card = $('#card');
   if (!cur){
     const t = learnedOn(today());
     card.innerHTML = ch
-      ? `<div class="done"><div class="big">🎉</div><b>All ${words.length} challenge words learned!</b><br>${t} new word${t === 1 ? '' : 's'} today · 🔥 ${chStreak()}-day streak<div class="row2"><button class="good" id="chMore">10 more words</button><button class="again" id="chBack">Back to ${esc(CUR.name)}</button></div></div>`
+      ? `<div class="done"><div class="big">🎉</div><b>All ${words.length} challenge words learned!</b><br>${t} new word${t === 1 ? '' : 's'} today · 🔥 ${chStreak()}-day streak<div class="row2"><button class="good" id="chQuiz" style="flex:2">🧠 Take the quiz${QR[today()] != null ? ` (best ${QR[today()]}/${GOAL})` : ''}</button></div><div class="row2"><button class="good" id="chMore" style="background:var(--card2)">10 more words</button><button class="again" id="chBack">Back to ${esc(CUR.name)}</button></div></div>`
       : `<div class="done"><div class="big">🌟</div><b>Every word in ${esc(CUR.name)} is known.</b><br>Pick another surah, or start today's challenge.</div>`;
     $('#fcBtns').style.visibility = 'hidden';
     const mo = $('#chMore'); if (mo) mo.onclick = () => startChallenge(true);
+    const qz = $('#chQuiz'); if (qz) qz.onclick = startQuiz;
     const bk = $('#chBack'); if (bk) bk.onclick = () => { S.chal = false; save(); cur = null; renderLearn(); };
     return;
   }
@@ -448,7 +514,7 @@ function renderLearn(){
   }
   $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
 }
-$('#card').onclick = () => { if (!flipped){ flipped = true; buzz(); renderLearn(); } };
+$('#card').onclick = () => { if (QZ && chActive()) return; if (!cur) return; if (!flipped){ flipped = true; buzz(); renderLearn(); } };
 const words_len = () => (chActive() ? chPool() : uniqueWords()).length;
 function answer(good){
   const k = cur.key, before = stateOf(k);
