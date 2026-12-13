@@ -72,6 +72,20 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .rootbox .rel span.known{background:#d5f2df}.rootbox .rel span.learning{background:#ece4fb}
 .src{display:flex;gap:6px;margin:8px 0 2px}.src button{flex:1;border:0;border-radius:9px;padding:6px;font-size:12px;font-weight:700;background:#ffffffaa;color:var(--mut)}.src button.on{background:var(--gold);color:#2f2350}
 .rev{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #0000001a}
+.ayah{background:linear-gradient(135deg,#eaf7ef,#fff8ee);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.ayah .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.ayah h3{margin:0;font-size:15px;color:var(--gold2)}
+.ayw{direction:rtl;font-family:'Amiri Quran',serif;font-size:24px;line-height:2;text-align:center;margin-top:4px}
+.ayw span{padding:0 3px;border-radius:6px;cursor:pointer}.ayw span.known{background:#d5f2df}.ayw span.learning{background:#ece4fb}
+.ayah .ghost,.games .ghost{border:0;background:#ffffffaa;color:var(--mut);border-radius:9px;padding:6px 10px;font-weight:700;font-size:12px}
+.games{margin-top:14px}.games h3{font-size:15px;color:var(--gold2);margin:0 0 6px}
+.gbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gbtns button{border-radius:12px;padding:12px 4px;font-weight:700;font-size:13px;background:var(--card);color:var(--tx);border:1px solid var(--line)}
+.mp{font-size:14px;padding:9px 8px;margin:6px 0}.mp.ar{font-size:22px;padding:2px 8px}.mp.sel{background:#ece4fb;border-color:var(--gold)}.mp:disabled{opacity:.75}
+.gap{color:var(--gold2);font-family:system-ui}.kn{background:#d5f2df;border-radius:6px}.bd{background:#fbe0dc;border-radius:6px}
+.ordline,.ordpool{direction:rtl;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:52px;padding:8px;border-radius:12px;margin:8px 0}
+.ordline{background:var(--card2)}.chip{border:1px solid var(--line);background:#fff;border-radius:10px;padding:2px 10px;font-size:22px}
+.map{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:8px}.tile{border:0;border-radius:6px;font-size:11px;padding:7px 0;color:var(--tx)}.tile.full{outline:2px solid #e5c76b}
+.badges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}.bdg{text-align:center;font-size:11px;color:var(--mut);opacity:.45;filter:grayscale(1)}
+.bdg i{display:block;font-style:normal;font-size:26px}.bdg.on{opacity:1;filter:none;color:var(--tx)}
 .quiz{width:100%;text-align:left}
 .quiz .qh{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:6px}
 .quiz .qq{text-align:center;margin:10px 0 14px}
@@ -169,6 +183,7 @@ nav button.on{color:var(--gold2)}
   <section class="view on" id="v-read"></section>
 
   <section class="view" id="v-learn">
+    <div class="ayah" id="ayah"></div>
     <div class="chal" id="chal"></div>
     <div class="fc-top">
       <span id="fcCount"></span>
@@ -179,6 +194,7 @@ nav button.on{color:var(--gold2)}
       <button class="again" id="bAgain">Again</button>
       <button class="good" id="bGood">I knew it</button>
     </div>
+    <div class="games" id="games"></div>
   </section>
 
   <section class="view" id="v-prog"></section>
@@ -198,7 +214,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -256,13 +272,14 @@ const loadTop = () => TOP ? Promise.resolve(TOP) : getJSON('data/top.json').then
 const INTV = [0, 1, 2, 4, 8, 16];
 const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return today(d); };
 function schedule(p, good){ p.due = good ? addDays(INTV[Math.min(p.box, 5)] || 1) : today(); }
-(() => { let ch = false; for (const k in P){ const p = P[k]; if (p.n && !p.due){ p.due = p.box >= KNOWN_BOX ? addDays(2) : today(); ch = true; } } if (ch) try { localStorage.setItem('qw.progress', JSON.stringify(P)); } catch(e){} })();
+function migrateDue(){ let ch = false; for (const k in P){ const p = P[k]; if (p.n && !p.due){ p.due = p.box >= KNOWN_BOX ? addDays(2) : today(); ch = true; } } if (ch) try { localStorage.setItem('qw.progress', JSON.stringify(P)); } catch(e){} }
 let REV = false;   // reviewing words that are due
 const duePool = () => { const t = today(), out = []; for (const k in P){ const p = P[k]; if (p.n && p.en && p.due && p.due <= t) out.push({ key:k, ar:p.ar, en:p.en, ms:p.ms, s:p.s, verse:p.v, pos:p.pos }); } return out; };
 let D = LS.get('qw.days', {});       // 'YYYY-MM-DD' -> reviews
 const save = () => { LS.set('qw.settings', S); LS.set('qw.progress', P); LS.set('qw.days', D); };
 
 const today = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+try { migrateDue(); } catch(e){}
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const buzz = (ms = 12) => { try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} };
@@ -360,7 +377,7 @@ function openWord(v, w){
     p.box = st === 'known' ? 1 : KNOWN_BOX; schedule(p, st !== 'known');
     const t0 = learnedOn(today()); p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
     if (st !== 'known' && learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
-    closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓' + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '× in the Quran' : ''));
+    checkBadges(); closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓' + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '× in the Quran' : ''));
   };
   $('#cl').onclick = closeSheet;
 }
@@ -418,10 +435,14 @@ async function buildChallenge(){
     }
     CH = { date:today(), words:out, src:'top' }; saveCH(); return;
   }
+  const plan = S.src === 'prayer' ? PRAYER : null;
   for (const pass of ['new', 'learning']){            // brand-new words first, then ones already started
-    for (let n = S.surah; n <= 114 && out.length < GOAL; n++){
+    for (let pi = 0, n = plan ? plan[0][0] : S.surah; plan ? pi < plan.length : n <= 114; plan ? n = (plan[++pi] || [0])[0] : n++){
+      if (out.length >= GOAL) break;
       let su; try { su = await loadSurah(n); } catch(e){ break; }
+      const rng = plan && plan[pi][1] ? [plan[pi][1], plan[pi][2]] : null;
       for (const v of su.verses){
+        if (rng && (v.n < rng[0] || v.n > rng[1])) continue;
         for (const [wi, w] of v.w.entries()){
           const k = NK(w.ar); if (seen.has(k) || stateOf(k) !== pass) continue;
           seen.add(k); out.push({ key:k, ar:w.ar, en:w.en, ms:w.ms, s:n, verse:v.n, pos:wi + 1, ctx:v.w.map(x => x.ar).join(' ') });
@@ -446,8 +467,8 @@ function renderChal(){
     h += `<div class="dots">${CH.words.map(w => `<i class="${stateOf(w.key)}"></i>`).join('')}</div>
       <div class="top" style="margin-top:8px"><span class="meta">Today's words: green = learned. Each needs 3 right answers in a row.</span><button class="ghost" id="chExit">Exit</button></div>`;
   } else {
-    h += `<div class="src"><button data-src="surah" class="${S.src !== 'top' ? 'on' : ''}">📖 From ${esc(meta(S.surah)[1])}</button><button data-src="top" class="${S.src === 'top' ? 'on' : ''}">⭐ Most frequent words</button></div>`;
-    h += `<div class="top"><span class="meta">${CH && CH.date === today() && CH.words.length ? 'Pick up where you left off.' : S.src === 'top' ? 'The 300 most common words make up 43% of the Quran.' : 'Learn 10 new words, starting from ' + esc(meta(S.surah)[1]) + '.'}</span><button id="chGo">${CH && CH.date === today() && CH.words.length ? 'Continue' : "Start today's 10"}</button></div>`;
+    h += `<div class="src"><button data-src="surah" class="${S.src !== 'top' ? 'on' : ''}">📖 From ${esc(meta(S.surah)[1])}</button><button data-src="top" class="${S.src === 'top' ? 'on' : ''}">⭐ Most frequent</button><button data-src="prayer" class="${S.src === 'prayer' ? 'on' : ''}">🕌 Solat</button></div>`;
+    h += `<div class="top"><span class="meta">${CH && CH.date === today() && CH.words.length ? 'Pick up where you left off.' : S.src === 'top' ? 'The 300 most common words make up 43% of the Quran.' : S.src === 'prayer' ? 'Words from Al-Fatihah, Ayat al-Kursi and the short surahs recited in solat.' : 'Learn 10 new words, starting from ' + esc(meta(S.surah)[1]) + '.'}</span><button id="chGo">${CH && CH.date === today() && CH.words.length ? 'Continue' : "Start today's 10"}</button></div>`;
   }
   const due = duePool().length;
   h += REV ? `<div class="rev"><span class="meta">🔁 Reviewing words that are due · ${due} left</span><button class="ghost" id="revExit">Exit</button></div>`
@@ -533,7 +554,7 @@ function nextQ(){
     const d = today(), before = understanding();
     QR[d] = Math.max(QR[d] || 0, QZ.score); LS.set('qw.quiz', QR);
     QL.push({ t:Date.now(), d, score:QZ.score, n:QZ.items.length }); LS.set('qw.quizlog', QL);
-    QZ.gain = { pts:QZ.score, before, after:understanding() };
+    QZ.gain = { pts:QZ.score, before, after:understanding() }; checkBadges();
   }
   renderQuiz(); renderChal(); $('#subline').textContent = subline();
 }
@@ -556,7 +577,8 @@ function pickCard(){
   return best;
 }
 function renderLearn(){
-  renderChal();
+  renderAyah(); renderChal(); renderGamesBar();
+  if (GAME){ renderGame(); return; }
   const ch = !REV && chActive(), words = REV ? duePool() : ch ? CH.words : uniqueWords();
   const known = words.filter(w => stateOf(w.key) === 'known').length;
   $('#fcCount').textContent = REV ? `Review: ${words.length} due` : ch ? `Challenge: ${known}/${words.length} learned` : `${known}/${words.length} known`;
@@ -598,7 +620,7 @@ function renderLearn(){
   }
   $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
 }
-$('#card').onclick = () => { if (QZ && chActive()) return; if (!cur) return; if (!flipped){ flipped = true; buzz(); renderLearn(); } };
+$('#card').onclick = () => { if (GAME) return; if (QZ && chActive()) return; if (!cur) return; if (!flipped){ flipped = true; buzz(); renderLearn(); } };
 const words_len = () => (REV ? duePool() : chActive() ? chPool() : uniqueWords()).length;
 function answer(good){
   const k = cur.key, before = stateOf(k);
@@ -613,6 +635,7 @@ function answer(good){
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
   if (!good) toast('Again: it will come back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
   if (REV && good) AGAIN = AGAIN.filter(a => a.key !== k);
+  if (good) checkBadges();
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
 }
 $('#bAgain').onclick = () => answer(false);
@@ -657,6 +680,10 @@ function renderProg(){
         <div class="note" style="margin-top:6px">Level: <b>${u.level}</b> · ${u.pts} pts${u.next ? ` · ${u.toNext} pts to ${u.next}` : ''}</div>
         <div class="bar"><i style="width:${u.lvlPct}%"></i></div>
         <div class="note" style="margin-top:8px">Last ${last.length} quiz scores</div><div class="bars">${bars}</div></div>`; })()}
+    ${badgesHTML()}
+    ${mapHTML()}
+    ${prayerHTML()}
+    ${reminderHTML()}
     <div class="panel"><h3>Last 7 days</h3><div class="week">${wk}</div></div>
     ${others ? `<div class="panel"><h3>Known words by surah</h3><div class="list">${others}</div></div>` : ''}
     <div class="panel"><h3>Words in ${esc(s.name)}${words.length > 300 ? ' (first 300)' : ''}</h3><div class="list">${list}</div></div>
@@ -672,6 +699,9 @@ function renderProg(){
     </div>
     <button class="btn" id="reset">Reset progress</button>
     <p class="note" style="text-align:center">App version ${APP_VERSION}</p>`;
+  if (!VX) loadVX().then(x => { if (x && S.view === 'prog') renderProg(); });
+  document.querySelectorAll('#v-prog .tile').forEach(t => t.onclick = () => { S.view = 'read'; go(+t.dataset.n); });
+  const rt = $('#remT'); if (rt) rt.onchange = () => { S.remind = rt.value; save(); $('#remGo').href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(icsFile(rt.value)); };
   $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; QL = []; QR = {}; LS.set('qw.quizlog', QL); LS.set('qw.quiz', QR); save(); cur = null; renderAll(); toast('Progress reset'); };
 }
 
@@ -747,6 +777,202 @@ function renderWords(){
   if (!renderWords.filled){ renderWords.filled = true; fillMissing().then(ch => { if (ch && S.view === 'words') renderWords(); }); }
 }
 
+// ---------- verse index: surah mastery map, badges, daily ayah ----------
+let VX = null, SFORMS = null;
+const loadVX = () => VX ? Promise.resolve(VX) : getJSON('data/vidx.json').then(x => {
+  VX = x; SFORMS = {}; x.v.forEach(([s, v, ids]) => { const set = SFORMS[s] = SFORMS[s] || new Set(); ids.forEach(i => set.add(i)); }); return x;
+}).catch(() => null);
+function surahPct(s){ const set = SFORMS && SFORMS[s]; if (!set) return 0; let k = 0; set.forEach(i => { if (stateOf(VX.f[i]) === 'known') k++; }); return k / set.size; }
+const PRAYER = [[1], [2, 255, 255], [112], [113], [114], [108], [103], [110], [109], [111], [107], [106], [105], [102], [101], [100], [99], [97], [95], [94], [93], [92], [91], [87]];
+const PRAYER_S = [1, 112, 113, 114, 108, 103, 110, 109, 111, 107, 106, 105, 102, 101, 100, 99, 97, 95, 94, 93, 92, 91, 87];
+
+// ---------- badges ----------
+function badgeList(){
+  const K = Object.values(P).filter(p => p.n && p.box >= KNOWN_BOX).length;
+  let occ = 0; if (FORMS) for (const k in P){ if (P[k].n && P[k].box >= KNOWN_BOX) occ += timesIn(k); }
+  const cov = 100 * occ / 77429, st = chStreak(), u = understanding();
+  const topK = n => TOP ? TOP.slice(0, n).every(t => stateOf(t[0]) === 'known') : false;
+  const all = arr => VX ? arr.every(s => surahPct(s) >= 1) : false;
+  const juz = []; for (let s = 78; s <= 114; s++) juz.push(s);
+  return [
+    ['first', '🌱', 'First word', K >= 1], ['w10', '🔟', '10 words', K >= 10], ['w50', '🥉', '50 words', K >= 50],
+    ['w100', '🥈', '100 words', K >= 100], ['w250', '🥇', '250 words', K >= 250], ['w500', '🏆', '500 words', K >= 500], ['w1000', '👑', '1,000 words', K >= 1000],
+    ['fatihah', '📖', 'Al-Fatihah learned', all([1])], ['qul', '🤲', 'The 3 Quls learned', all([112, 113, 114])],
+    ['prayer', '🕌', 'Prayer surahs learned', all(PRAYER_S)], ['juzamma', '🌙', 'Juz Amma complete', all(juz)],
+    ['s3', '🔥', '3-day streak', st >= 3], ['s7', '⚡', '7-day streak', st >= 7], ['s30', '💎', '30-day streak', st >= 30],
+    ['c1', '📈', '1% of the Quran', cov >= 1], ['c10', '🚀', '10% of the Quran', cov >= 10], ['c25', '🌍', '25% of the Quran', cov >= 25], ['c50', '🌕', '50% of the Quran', cov >= 50],
+    ['top100', '⭐', 'Top 100 words', topK(100)], ['top300', '🌟', 'Top 300 words', topK(300)],
+    ['perfect', '🧠', 'Perfect quiz', QL.some(q => q.n >= 10 && q.score === q.n)], ['skilled', '🎓', 'Skilled level', u.pts >= 150],
+    ['gamer', '🎮', 'Played all 3 games', ['match', 'fill', 'order'].every(g => QL.some(q => q.g === g))]
+  ];
+}
+let BG = LS.get('qw.badges', null);
+function checkBadges(){
+  if (!FORMS || !VX) return;
+  const got = badgeList().filter(b => b[3]).map(b => b[0]);
+  if (BG === null){ BG = got; LS.set('qw.badges', BG); return; }   // first run: no toast for old achievements
+  const fresh = badgeList().filter(b => b[3] && !BG.includes(b[0]));
+  if (fresh.length){ BG = got; LS.set('qw.badges', BG); setTimeout(() => { toast('🏅 New badge: ' + fresh.map(b => b[1] + ' ' + b[2]).join(', ')); try { navigator.vibrate && navigator.vibrate([40, 30, 40]); } catch(e){} }, 2600); }
+}
+
+// ---------- daily ayah made of words you know ----------
+let AYAH = null;
+async function pickAyah(){
+  const d = today(); if (AYAH && AYAH.d === d) return AYAH;
+  const vx = await loadVX(); if (!vx) return null;
+  let best = [], bf = -1;
+  for (const [s, v, ids] of vx.v){
+    if (ids.length < 3 || ids.length > 30) continue;
+    let k = 0; for (const i of ids) if (stateOf(vx.f[i]) === 'known') k++;
+    const f = k / ids.length; if (f > bf + 1e-9){ bf = f; best = [[s, v]]; } else if (Math.abs(f - bf) < 1e-9) best.push([s, v]);
+  }
+  if (bf <= 0) best = [[1, 1], [1, 2], [1, 5], [1, 6], [112, 1], [112, 2]];
+  const seed = Math.floor(Date.now() / 864e5); const [s, v] = best[seed % best.length];
+  const su = await loadSurah(s), vv = su.verses.find(x => x.n === v);
+  AYAH = { d, s, v, name:su.name, w:vv.w, en:vv.en, ms:vv.ms }; return AYAH;
+}
+function renderAyah(){
+  const el = $('#ayah'); if (!el) return;
+  if (!AYAH || AYAH.d !== today()){ el.innerHTML = ''; pickAyah().then(a => { if (a && S.view === 'learn') renderAyah(); }); return; }
+  const a = AYAH, kn = a.w.filter(w => stateOf(NK(w.ar)) === 'known').length;
+  const tr = S.lang === 'en' ? a.en : (a.ms || a.en);
+  el.innerHTML = `<div class="top"><h3>🌅 Ayah of the day</h3><span class="meta">${a.s}:${a.v} · you know ${kn} of ${a.w.length} words</span></div>
+    <div class="ayw">${a.w.map((w, i) => `<span class="${stateOf(NK(w.ar))}" data-au="${audioUrl(a.s, a.v, i + 1)}">${esc(w.ar)}</span>`).join(' ')}</div>
+    ${S.ayOpen ? `<div class="note" style="margin-top:6px">${esc(tr)}</div>` : `<button class="ghost" id="ayShow">Show meaning</button>`}`;
+  const b = $('#ayShow'); if (b) b.onclick = () => { S.ayOpen = true; renderAyah(); };
+}
+
+// ---------- games ----------
+let GAME = null;
+function gamePool(n){
+  let pool = Object.keys(P).filter(k => P[k].n && P[k].en).map(k => ({ key:k, ar:P[k].ar, en:P[k].en, ms:P[k].ms }));
+  if (pool.length < n) pool = pool.concat(uniqueWords().filter(w => !pool.some(x => x.key === w.key)));
+  const seen = new Set(); return shuffle(pool).filter(w => { const l = label(w); if (seen.has(l)) return false; seen.add(l); return true; }).slice(0, n);
+}
+function startGame(type){
+  REV = false; QZ = null;
+  if (type === 'match'){ const ws = gamePool(5); GAME = { type, ws, L:shuffle(ws), R:shuffle(ws), done:new Set(), sel:null, miss:0, t0:Date.now() }; }
+  if (type === 'fill' || type === 'order'){
+    const vs = CUR.verses.filter(v => type === 'fill' ? v.w.length >= 4 && v.w.length <= 14 : v.w.length >= 3 && v.w.length <= 7);
+    if (!vs.length){ toast('No suitable verses in this surah. Try another surah.'); return; }
+    const rounds = shuffle(vs).slice(0, type === 'fill' ? 5 : 3).map(v => {
+      if (type === 'order') return { v, order:shuffle(v.w.map((w, i) => i)), picked:[] };
+      const cand = v.w.map((w, i) => i).filter(i => stateOf(NK(v.w[i].ar)) !== 'new'); const gi = (cand.length ? shuffle(cand) : shuffle(v.w.map((w, i) => i)))[0];
+      const right = v.w[gi], seen = new Set([NK(right.ar)]), wrong = [];
+      for (const x of shuffle(uniqueWords())){ const k = NK(x.ar); if (!seen.has(k)){ seen.add(k); wrong.push(x); } if (wrong.length === 3) break; }
+      return { v, gi, choices:shuffle([right].concat(wrong)), picked:null };
+    });
+    GAME = { type, rounds, i:0, score:0 };
+  }
+  buzz(); cur = null; renderLearn();
+}
+function endGame(score, n, extra){
+  const g = GAME.type, before = understanding();
+  QL.push({ t:Date.now(), d:today(), score, n, g }); LS.set('qw.quizlog', QL);
+  GAME.result = { score, n, extra, after:understanding(), before }; checkBadges(); renderGame();
+}
+function gameHead(title){ return `<div class="qh"><span>${title}</span><button class="ghost" id="gmExit" style="border:0;background:none;color:var(--mut);font-weight:700">✕ Exit</button></div>`; }
+function renderGame(){
+  const card = $('#card'), G = GAME; $('#fcBtns').style.visibility = 'hidden';
+  const bindExit = () => { const x = $('#gmExit'); if (x) x.onclick = e => { e.stopPropagation(); GAME = null; renderLearn(); }; };
+  if (G.result){
+    const r = G.result;
+    card.innerHTML = `<div class="quiz done" style="text-align:center"><div class="big">${r.score === r.n ? '🏆' : r.score >= r.n * 0.6 ? '👏' : '💪'}</div><b style="font-size:20px">${r.score}/${r.n}</b>${r.extra ? `<br>${r.extra}` : ''}
+      <div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${r.score} points</b> · Understanding <b>${r.after.acc}%</b> · ${r.after.pts} pts</div>
+      <div class="row2"><button class="good" id="gmAgain">Play again</button><button class="again" id="gmBack">Back</button></div></div>`;
+    $('#gmAgain').onclick = e => { e.stopPropagation(); const t = G.type; GAME = null; startGame(t); };
+    $('#gmBack').onclick = e => { e.stopPropagation(); GAME = null; renderLearn(); };
+    return;
+  }
+  if (G.type === 'match'){
+    const secs = Math.floor((Date.now() - G.t0) / 1000);
+    const col = (arr, side) => arr.map(w => `<button class="opt mp ${side === 'L' ? 'ar' : ''} ${G.done.has(w.key) ? 'ok' : ''} ${G.sel && G.sel.side === side && G.sel.key === w.key ? 'sel' : ''}" data-side="${side}" data-k="${esc(w.key)}" ${G.done.has(w.key) ? 'disabled' : ''}>${esc(side === 'L' ? w.ar : label(w))}</button>`).join('');
+    card.innerHTML = `<div class="quiz">${gameHead(`🧩 Match pairs · ⏱ <span id="gmT">${secs}</span>s · ${G.miss} miss${G.miss === 1 ? '' : 'es'}`)}<div class="note" style="text-align:center;margin-bottom:6px">Tap an Arabic word, then its meaning.</div>
+      <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><div>${col(G.L, 'L')}</div><div>${col(G.R, 'R')}</div></div></div>`;
+    bindExit();
+    clearInterval(renderGame.tick); renderGame.tick = setInterval(() => { const t = $('#gmT'); if (!t || !GAME || GAME.result) return clearInterval(renderGame.tick); t.textContent = Math.floor((Date.now() - GAME.t0) / 1000); }, 1000);
+    card.querySelectorAll('.mp').forEach(b => b.onclick = e => {
+      e.stopPropagation(); const side = b.dataset.side, k = b.dataset.k;
+      if (!G.sel || G.sel.side === side){ G.sel = { side, k:k, key:k }; renderGame(); return; }
+      if (G.sel.key === k){ G.done.add(k); buzz(15); } else { G.miss++; buzz(40); b.classList.add('bad'); }
+      G.sel = null;
+      if (G.done.size === G.ws.length){
+        clearInterval(renderGame.tick); const secs = Math.round((Date.now() - G.t0) / 1000), GS = LS.get('qw.games', {});
+        const best = GS.match && GS.match < secs ? GS.match : secs; const rec = !GS.match || secs < GS.match; GS.match = best; LS.set('qw.games', GS);
+        endGame(Math.max(0, G.ws.length - G.miss), G.ws.length, `${secs} seconds${rec ? ' · 🎉 new best time!' : ` · best ${best}s`}`);
+      } else setTimeout(() => GAME === G && renderGame(), b.classList.contains('bad') ? 350 : 0);
+    });
+    return;
+  }
+  if (G.i >= G.rounds.length) return endGame(G.score, G.rounds.length, '');
+  const R = G.rounds[G.i], v = R.v, tr = S.lang === 'en' ? v.en : (v.ms || v.en);
+  if (G.type === 'fill'){
+    const words = v.w.map((w, i) => i === R.gi ? (R.picked != null ? `<span class="${R.choices[R.picked] === w ? 'kn' : 'bd'}">${esc(w.ar)}</span>` : '<span class="gap">＿＿＿</span>') : esc(w.ar)).join(' ');
+    card.innerHTML = `<div class="quiz">${gameHead(`✍️ Fill the gap · ${G.i + 1} of ${G.rounds.length} · score ${G.score}`)}
+      <div class="ayw" style="text-align:center;font-size:24px;margin:8px 0">${words}</div><div class="note" style="text-align:center">${CUR.n}:${v.n} · ${esc(tr)}</div>
+      ${R.choices.map((c, j) => `<button class="opt ar ${R.picked != null ? (c === v.w[R.gi] ? 'ok' : j === R.picked ? 'bad' : '') : ''}" data-j="${j}">${esc(c.ar)}</button>`).join('')}
+      ${R.picked != null ? `<button class="next" id="gmNext">${G.i + 1 < G.rounds.length ? 'Next' : 'See score'}</button>` : ''}</div>`;
+    bindExit();
+    card.querySelectorAll('.opt').forEach(b => b.onclick = e => { e.stopPropagation(); if (R.picked != null) return; R.picked = +b.dataset.j; const ok = R.choices[R.picked] === v.w[R.gi]; if (ok){ G.score++; buzz(15); } else buzz(40); play(audioUrl(CUR.n, v.n, R.gi + 1)); renderGame(); });
+    const nx = $('#gmNext'); if (nx) nx.onclick = e => { e.stopPropagation(); G.i++; renderGame(); };
+    return;
+  }
+  if (G.type === 'order'){
+    const left = R.order.filter(i => !R.picked.includes(i)), full = R.picked.length === v.w.length;
+    const ok = full && R.picked.every((x, i) => x === i);
+    card.innerHTML = `<div class="quiz">${gameHead(`🔀 Order the ayah · ${G.i + 1} of ${G.rounds.length} · score ${G.score}`)}
+      <div class="note" style="text-align:center">${CUR.n}:${v.n} · ${esc(tr)}</div>
+      <div class="ordline">${R.picked.map((i, j) => `<button class="chip ar ${R.checked ? (i === j ? 'kn' : 'bd') : ''}" data-back="${j}">${esc(v.w[i].ar)}</button>`).join('') || '<span class="note">Tap the words in the right order (right to left)</span>'}</div>
+      <div class="ordpool">${left.map(i => `<button class="chip ar" data-i="${i}">${esc(v.w[i].ar)}</button>`).join('')}</div>
+      ${R.checked ? `<div class="note" style="text-align:center;margin-top:6px">${ok ? '✅ Correct!' : '❌ Correct order:'}</div>${ok ? '' : `<div class="ayw" style="text-align:center;font-size:22px">${v.w.map(w => esc(w.ar)).join(' ')}</div>`}<button class="next" id="gmNext">${G.i + 1 < G.rounds.length ? 'Next' : 'See score'}</button>`
+                 : full ? '<button class="next" id="gmCheck">Check</button>' : ''}</div>`;
+    bindExit();
+    card.querySelectorAll('[data-i]').forEach(b => b.onclick = e => { e.stopPropagation(); if (R.checked) return; R.picked.push(+b.dataset.i); buzz(); renderGame(); });
+    card.querySelectorAll('[data-back]').forEach(b => b.onclick = e => { e.stopPropagation(); if (R.checked) return; R.picked.splice(+b.dataset.back, 1); renderGame(); });
+    const ck = $('#gmCheck'); if (ck) ck.onclick = e => { e.stopPropagation(); R.checked = true; if (R.picked.every((x, i) => x === i)){ G.score++; buzz(15); } else buzz(40); renderGame(); };
+    const nx = $('#gmNext'); if (nx) nx.onclick = e => { e.stopPropagation(); G.i++; renderGame(); };
+  }
+}
+function renderGamesBar(){
+  const el = $('#games'); if (!el) return;
+  el.innerHTML = `<h3>🎮 Games <small class="note">using ${esc(CUR ? CUR.name : '')} and your words</small></h3><div class="gbtns"><button data-g="match">🧩 Match pairs</button><button data-g="fill">✍️ Fill the gap</button><button data-g="order">🔀 Order the ayah</button></div>`;
+  el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { startGame(b.dataset.g); window.scrollTo(0, 0); });
+}
+
+// ---------- daily reminder (calendar event, since iPhone web apps cannot alert when closed) ----------
+function icsFile(time){
+  const [h, m] = time.split(':').map(Number), d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const start = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(h)}${p2(m)}00`;
+  const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const url = location.href.split('#')[0].split('?')[0];
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quran Word//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', `UID:quran-word-daily-${Date.now()}`, `DTSTAMP:${now}`,
+    `DTSTART:${start}`, 'DURATION:PT15M', 'RRULE:FREQ=DAILY', 'SUMMARY:📖 Quran Word: your 10 words', `DESCRIPTION:Open Quran Word and learn today's 10 words. ${url}`, `URL:${url}`,
+    'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Time for your 10 Quran words', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+function reminderHTML(){
+  const t = S.remind || '21:00';
+  return `<div class="panel"><h3>⏰ Daily reminder</h3><div class="note">iPhone web apps can't send alerts while closed, so this adds a repeating daily event with an alert to your Calendar.</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="time" id="remT" value="${t}" class="search" style="margin:0;flex:1"><a class="btn" id="remGo" style="text-align:center;text-decoration:none;color:#2f2350;background:var(--gold);padding:11px" href="data:text/calendar;charset=utf-8,${encodeURIComponent(icsFile(t))}" download="quran-word-reminder.ics">Add to Calendar</a></div>
+    <div class="note" style="margin-top:6px">Tap it, then <b>Add All</b>. If nothing happens, open the app's link in Safari and try again.</div></div>`;
+}
+function mapHTML(){
+  if (!VX) return `<div class="panel"><h3>🗺️ Surah mastery map</h3><div class="note">Loading…</div></div>`;
+  let full = 0; const tiles = INDEX.map(m => { const pc = surahPct(m[0]); if (pc >= 1) full++;
+    const bg = pc <= 0 ? '#eef2ef' : `color-mix(in srgb, var(--grn) ${Math.round(25 + 75 * pc)}%, #eef2ef)`;
+    return `<button class="tile${pc >= 1 ? ' full' : ''}" style="background:${bg}" data-n="${m[0]}" title="${esc(m[1])} ${Math.round(100 * pc)}%">${m[0]}</button>`; }).join('');
+  return `<div class="panel"><h3>🗺️ Surah mastery map</h3><div class="note">Each tile is a surah; it fills green as you learn its words. ${full} complete. Tap one to open it.</div><div class="map">${tiles}</div></div>`;
+}
+function badgesHTML(){
+  if (!VX || !FORMS) return `<div class="panel"><h3>🏅 Badges</h3><div class="note">Loading…</div></div>`;
+  const L = badgeList(), n = L.filter(b => b[3]).length;
+  return `<div class="panel"><h3>🏅 Badges · ${n}/${L.length}</h3><div class="badges">${L.map(b => `<div class="bdg${b[3] ? ' on' : ''}"><i>${b[1]}</i><span>${esc(b[2])}</span></div>`).join('')}</div></div>`;
+}
+function prayerHTML(){
+  if (!VX) return '';
+  const pcs = PRAYER_S.map(surahPct), avg = pcs.reduce((a, b) => a + b, 0) / pcs.length;
+  return `<div class="panel"><h3>🕌 Prayer surahs</h3><div class="note">Al-Fatihah, Ayat al-Kursi and the short surahs often recited in solat. You know <b>${Math.round(100 * avg)}%</b> of their words. Choose "Solat" in Learn's daily challenge to focus on them.</div><div class="bar"><i style="width:${100 * avg}%"></i></div></div>`;
+}
+
 // ---------- shell ----------
 function subline(){ const words = uniqueWords(), known = words.filter(w => stateOf(w.key) === 'known').length; return `${known}/${words.length} known · 🎯 ${learnedOn(today())}/${GOAL} today`; }
 function renderAll(){
@@ -766,7 +992,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.view 
 
 (async () => {
   renderAll();
-  loadForms();
+  loadForms(); setTimeout(() => { loadTop(); loadVX().then(() => checkBadges()); }, 1500);
   try { INDEX = await getJSON('data/index.json'); } catch(e){ $('#v-read').innerHTML = '<div class="loading">Could not load the surah list. Check your connection and reopen the app.</div>'; return; }
   go(S.surah >= 1 && S.surah <= 114 ? S.surah : 1);
 })();
