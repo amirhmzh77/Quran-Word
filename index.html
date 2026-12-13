@@ -228,7 +228,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -966,8 +966,7 @@ function renderWords(){
     <div class="panel"><h3>Words learned per day</h3><div class="bars">${bars}</div></div>
     <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Word bank (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button><button data-f="root" class="${WF === 'root' ? 'on' : ''}">By root</button></div>
     <input class="search" id="wq" placeholder="Search meaning, Arabic or surah" value="${esc(WQ)}" autocomplete="off">
-    <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>
-    <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Learning a word once marks every place the same Arabic word appears. Tap a word to change it.</p>`;
+    <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>`;
   document.querySelectorAll('#v-words .chips button').forEach(b => b.onclick = () => { WF = b.dataset.f; buzz(); renderWords(); });
   $('#wq').oninput = e => { WQ = e.target.value; const pos = e.target.selectionStart; renderWords(); const i = $('#wq'); i.focus(); i.setSelectionRange(pos, pos); };
   $('#wl').onclick = e => { const el = e.target.closest('.lw'); if (!el) return; const k = el.dataset.k, p = P[k], kn = p.box >= KNOWN_BOX;
