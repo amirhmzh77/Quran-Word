@@ -190,7 +190,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -389,7 +389,7 @@ async function startChallenge(more){
 function renderChal(){
   const t = learnedOn(today()), st = chStreak(), pct = Math.min(100, 100 * t / GOAL);
   const done = t >= GOAL;
-  let h = `<div class="top"><div><h3>🎯 10 words a day</h3><div class="meta">${done ? 'Done for today! 🎉' : `${GOAL - t} more to go today`} · 🔥 ${st}-day streak${QR[today()] != null ? ` · 🧠 quiz ${QR[today()]}/${GOAL}` : ''}</div></div><div class="num">${t}<small style="font-size:14px;color:var(--mut)">/${GOAL}</small></div></div>
+  let h = `<div class="top"><div><h3>🎯 10 words a day</h3><div class="meta">${done ? 'Done for today! 🎉' : `${GOAL - t} more to go today`} · 🔥 ${st}-day streak${QL.length ? ` · 🧠 ${understanding().acc}% understanding` : ''}</div></div><div class="num">${t}<small style="font-size:14px;color:var(--mut)">/${GOAL}</small></div></div>
     <div class="bar"><i style="width:${pct}%"></i></div>`;
   if (chActive()){
     h += `<div class="dots">${CH.words.map(w => `<i class="${stateOf(w.key)}"></i>`).join('')}</div>
@@ -409,6 +409,16 @@ function celebrate(){
 // ---------- quiz on today's 10 words ----------
 let QZ = null;   // {items, i, score, missed, picked}
 let QR = LS.get('qw.quiz', {});   // 'YYYY-MM-DD' -> best score today
+let QL = LS.get('qw.quizlog', null); // every quiz taken: [{t, d, score, n}]
+if (!QL){ QL = Object.keys(QR).sort().map(d => ({ t:0, d, score:QR[d], n:GOAL })); LS.set('qw.quizlog', QL); }
+const LEVELS = [[0, 'Beginner'], [50, 'Learner'], [150, 'Skilled'], [400, 'Advanced'], [1000, 'Expert'], [2500, 'Master']];
+function understanding(){
+  const pts = QL.reduce((a, q) => a + q.score, 0), tot = QL.reduce((a, q) => a + q.n, 0);
+  let li = 0; LEVELS.forEach((l, i) => { if (pts >= l[0]) li = i; });
+  const next = LEVELS[li + 1];
+  return { pts, tot, acc:tot ? Math.round(100 * pts / tot) : null, quizzes:QL.length, level:LEVELS[li][1],
+           next:next ? next[1] : null, toNext:next ? next[0] - pts : 0, lvlPct:next ? 100 * (pts - LEVELS[li][0]) / (next[0] - LEVELS[li][0]) : 100 };
+}
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const label = w => S.lang === 'en' ? w.en : S.lang === 'ms' ? (w.ms || w.en) : (w.en + (w.ms ? ' · ' + w.ms : ''));
 function startQuiz(){
@@ -428,6 +438,7 @@ function renderQuiz(){
     const n = QZ.items.length, sc = QZ.score, d = today();
     const stars = sc === n ? '🌟🌟🌟' : sc >= n * 0.7 ? '🌟🌟' : sc >= n * 0.4 ? '🌟' : '💪';
     card.innerHTML = `<div class="quiz done" style="text-align:center"><div class="big">${stars}</div><b style="font-size:20px">Quiz score: ${sc}/${n}</b><br>${sc === n ? 'Perfect! All 10 words are firmly yours.' : `${n - sc} word${n - sc === 1 ? '' : 's'} went back to practice so you see ${n - sc === 1 ? 'it' : 'them'} again.`}
+      ${QZ.gain ? `<div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${QZ.gain.pts} points</b> · Understanding <b>${QZ.gain.after.acc}%</b> · ${QZ.gain.after.pts} pts total<br><span class="note">${QZ.gain.after.level !== QZ.gain.before.level ? '⬆️ New level: <b>' + QZ.gain.after.level + '</b>!' : QZ.gain.after.next ? QZ.gain.after.toNext + ' pts to ' + QZ.gain.after.next : 'Top level reached'}</span></div>` : ''}
       ${QZ.missed.length ? `<div class="miss">${QZ.missed.map(w => `<div><span>${esc(label(w))}</span><span class="ar" style="font-size:22px">${esc(w.ar)}</span></div>`).join('')}</div>` : ''}
       <div class="row2"><button class="good" id="qzMore">10 more words</button><button class="again" id="qzAgain">${QZ.missed.length ? 'Practise missed' : 'Retake quiz'}</button></div></div>`;
     $('#qzMore').onclick = () => { QZ = null; startChallenge(true); };
@@ -456,8 +467,13 @@ function renderQuiz(){
 }
 function nextQ(){
   QZ.i++; QZ.picked = null;
-  if (QZ.i >= QZ.items.length){ const d = today(); QR[d] = Math.max(QR[d] || 0, QZ.score); LS.set('qw.quiz', QR); }
-  renderQuiz(); $('#subline').textContent = subline();
+  if (QZ.i >= QZ.items.length){
+    const d = today(), before = understanding();
+    QR[d] = Math.max(QR[d] || 0, QZ.score); LS.set('qw.quiz', QR);
+    QL.push({ t:Date.now(), d, score:QZ.score, n:QZ.items.length }); LS.set('qw.quizlog', QL);
+    QZ.gain = { pts:QZ.score, before, after:understanding() };
+  }
+  renderQuiz(); renderChal(); $('#subline').textContent = subline();
 }
 
 // ---------- flashcards (simple Leitner boxes) ----------
@@ -565,6 +581,13 @@ function renderProg(){
     </div>
     <div class="panel"><h3>${esc(s.name)} · ${pct}% known</h3><div class="bar"><i style="width:${pct}%"></i></div>
       <div class="note">${c.new} new · ${c.learning} learning · ${c.known} known of ${words.length} unique words · ${totalRev} reviews in total</div></div>
+    ${(() => { const u = understanding(); if (!u.quizzes) return `<div class="panel"><h3>🧠 Understanding</h3><div class="note">Finish today's 10 words and take the quiz. Every quiz adds to your understanding score.</div></div>`;
+      const last = QL.slice(-10); const bars = last.map(q => `<div><b>${q.score}</b><i style="height:${Math.round(50 * q.score / q.n)}px"></i>${q.d.slice(8)}</div>`).join('');
+      return `<div class="panel"><h3>🧠 Understanding</h3>
+        <div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:30px;color:var(--gold2)">${u.acc}%</b><span class="note">${u.pts} of ${u.tot} quiz answers right · ${u.quizzes} quiz${u.quizzes === 1 ? '' : 'zes'}</span></div>
+        <div class="note" style="margin-top:6px">Level: <b>${u.level}</b> · ${u.pts} pts${u.next ? ` · ${u.toNext} pts to ${u.next}` : ''}</div>
+        <div class="bar"><i style="width:${u.lvlPct}%"></i></div>
+        <div class="note" style="margin-top:8px">Last ${last.length} quiz scores</div><div class="bars">${bars}</div></div>`; })()}
     <div class="panel"><h3>Last 7 days</h3><div class="week">${wk}</div></div>
     ${others ? `<div class="panel"><h3>Known words by surah</h3><div class="list">${others}</div></div>` : ''}
     <div class="panel"><h3>Words in ${esc(s.name)}${words.length > 300 ? ' (first 300)' : ''}</h3><div class="list">${list}</div></div>
@@ -579,7 +602,7 @@ function renderProg(){
     </div>
     <button class="btn" id="reset">Reset progress</button>
     <p class="note" style="text-align:center">App version ${APP_VERSION}</p>`;
-  $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; save(); cur = null; renderAll(); toast('Progress reset'); };
+  $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; QL = []; QR = {}; LS.set('qw.quizlog', QL); LS.set('qw.quiz', QR); save(); cur = null; renderAll(); toast('Progress reset'); };
 }
 
 // ---------- my words ----------
