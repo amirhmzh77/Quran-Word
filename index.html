@@ -64,6 +64,14 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .done{font-size:15px;line-height:1.6}.done .big{font-size:54px;line-height:1.2}
 .done .row2{display:flex;gap:8px;margin-top:14px;width:100%}
 .done .row2 button{flex:1;border:0;border-radius:12px;padding:12px;font-weight:700;font-size:14px}
+.spk{border:0;background:var(--card2);border-radius:50%;width:40px;height:40px;font-size:18px;line-height:40px;padding:0;margin:6px auto;display:inline-block}
+.spk.big{width:72px;height:72px;font-size:32px;line-height:72px}
+.rootbox{background:var(--card2);border-radius:12px;padding:8px 10px;margin:8px 0;text-align:left;font-size:13px}
+.rootbox .rel{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rootbox .rel span{background:#fff;border-radius:8px;padding:2px 8px;font-family:'Amiri Quran',serif;font-size:18px}
+.rootbox .rel span.known{background:#d5f2df}.rootbox .rel span.learning{background:#ece4fb}
+.src{display:flex;gap:6px;margin:8px 0 2px}.src button{flex:1;border:0;border-radius:9px;padding:6px;font-size:12px;font-weight:700;background:#ffffffaa;color:var(--mut)}.src button.on{background:var(--gold);color:#2f2350}
+.rev{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #0000001a}
 .quiz{width:100%;text-align:left}
 .quiz .qh{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:6px}
 .quiz .qq{text-align:center;margin:10px 0 14px}
@@ -190,7 +198,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -223,6 +231,34 @@ const NK = a => String(a).replace(/[\u06D6-\u06DC\u06DE\u06E9\s]/g, '');
 let FORMS = null; // form -> how many times it appears in the Quran
 const loadForms = () => FORMS ? Promise.resolve(FORMS) : getJSON('data/forms.json').then(f => FORMS = f).catch(() => null);
 const timesIn = k => FORMS && FORMS[k] || 0;
+// word audio from Quran.com's word-by-word recordings (position = word number in the verse)
+const pad3 = n => String(n).padStart(3, '0');
+const audioUrl = (s, v, pos) => s && v && pos ? `https://audio.qurancdn.com/wbw/${pad3(s)}_${pad3(v)}_${pad3(pos)}.mp3` : '';
+const AU = new Audio();
+function play(url){ if (!url) return; try { AU.pause(); AU.src = url; AU.currentTime = 0; const pr = AU.play(); if (pr) pr.catch(() => toast('Audio needs an internet connection')); } catch(e){} }
+const spk = (url, big) => url ? `<div style="text-align:center"><button class="spk${big ? ' big' : ''}" data-au="${url}" aria-label="Play">🔊</button></div>` : '';
+document.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (b){ e.stopPropagation(); e.preventDefault(); play(b.dataset.au); } }, true);
+// roots (Quranic Arabic Corpus), loaded on demand
+let ROOTS = null, RFORMS = null;
+const loadRoots = () => ROOTS ? Promise.resolve(ROOTS) : getJSON('data/roots.json').then(r => { ROOTS = r; RFORMS = {}; for (const k in r) (RFORMS[r[k]] = RFORMS[r[k]] || []).push(k); return r; }).catch(() => null);
+function rootHTML(k){
+  if (!ROOTS){ loadRoots().then(r => { const el = document.getElementById('rootbox'); if (r && el) el.outerHTML = rootHTML(k); }); return '<div class="rootbox" id="rootbox">🌱 Root: loading…</div>'; }
+  const r = ROOTS[k]; if (!r) return '<div class="rootbox" id="rootbox">🌱 No root (a particle or name)</div>';
+  const rel = (RFORMS[r] || []).slice().sort((a, b) => timesIn(b) - timesIn(a));
+  const kn = rel.filter(x => stateOf(x) === 'known').length;
+  return `<div class="rootbox" id="rootbox">🌱 Root <bdi class="ar" style="font-size:20px;font-weight:700">${esc(r.replace(/-/g, ' '))}</bdi> · ${rel.length} word forms in the Quran · ${kn} learned
+    <div class="rel">${rel.slice(0, 12).map(x => `<span class="${stateOf(x)}">${esc(P[x] && P[x].ar || x)}</span>`).join('')}${rel.length > 12 ? `<small style="align-self:center">+${rel.length - 12} more</small>` : ''}</div></div>`;
+}
+// most frequent words
+let TOP = null;
+const loadTop = () => TOP ? Promise.resolve(TOP) : getJSON('data/top.json').then(t => TOP = t).catch(() => null);
+// spaced repetition: after a right answer the next review waits longer each time
+const INTV = [0, 1, 2, 4, 8, 16];
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return today(d); };
+function schedule(p, good){ p.due = good ? addDays(INTV[Math.min(p.box, 5)] || 1) : today(); }
+(() => { let ch = false; for (const k in P){ const p = P[k]; if (p.n && !p.due){ p.due = p.box >= KNOWN_BOX ? addDays(2) : today(); ch = true; } } if (ch) try { localStorage.setItem('qw.progress', JSON.stringify(P)); } catch(e){} })();
+let REV = false;   // reviewing words that are due
+const duePool = () => { const t = today(), out = []; for (const k in P){ const p = P[k]; if (p.n && p.en && p.due && p.due <= t) out.push({ key:k, ar:p.ar, en:p.en, ms:p.ms, s:p.s, verse:p.v, pos:p.pos }); } return out; };
 let D = LS.get('qw.days', {});       // 'YYYY-MM-DD' -> reviews
 const save = () => { LS.set('qw.settings', S); LS.set('qw.progress', P); LS.set('qw.days', D); };
 
@@ -260,7 +296,7 @@ function uniqueWords(){
   }));
   return UW = [...seen.values()];
 }
-function stamp(k, w, v, s){ const p = P[k]; if (!p) return; if (!p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; } if (!p.s && (s || CUR)){ p.s = s || CUR.n; if (v) p.v = v; } if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
+function stamp(k, w, v, s){ const p = P[k]; if (!p) return; if (!p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; } if (!p.s && (s || CUR)){ p.s = s || CUR.n; if (v) p.v = v; if (w.pos) p.pos = w.pos; } if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
 const stateOf = k => { const p = P[k]; if (!p || !p.n) return 'new'; return p.box >= KNOWN_BOX ? 'known' : 'learning'; };
 
 function msHTML(w, cls){
@@ -310,16 +346,18 @@ $('#sheetBg').onclick = closeSheet;
 
 function openWord(v, w){
   buzz();
-  const k = keyOf(CUR, w), st = stateOf(k);
-  openSheet(`<div class="ar">${esc(w.ar)}</div>
+  const k = keyOf(CUR, w), st = stateOf(k), pos = v.w.indexOf(w) + 1; w.pos = pos;
+  const url = audioUrl(CUR.n, v.n, pos); play(url);
+  openSheet(`<div class="ar">${esc(w.ar)}</div>${spk(url)}
     <div class="row" style="font-size:18px">${esc(w.en)}</div>
     <div class="row" style="font-size:18px;color:var(--gold2)">${w.ms ? esc(w.ms) : '<span class="note">BM belum ada</span>'}</div>
     <div class="row note">Surah ${CUR.n}, verse ${v.n} · status: ${st}${timesIn(k) > 1 ? `<br>This exact word appears ${timesIn(k)}× in the Quran. Marking it known marks every one.` : ''}</div>
+    ${rootHTML(k)}
     <button class="btn" id="mk">${st === 'known' ? 'Mark as still learning' : 'Mark as known'}</button>
     <button class="btn" id="cl">Close</button>`);
   $('#mk').onclick = () => {
     const p = P[k] || { box:0, n:0 };
-    p.box = st === 'known' ? 1 : KNOWN_BOX;
+    p.box = st === 'known' ? 1 : KNOWN_BOX; schedule(p, st !== 'known');
     const t0 = learnedOn(today()); p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
     if (st !== 'known' && learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
     closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓' + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '× in the Quran' : ''));
@@ -367,13 +405,26 @@ const chActive = () => S.chal && CH && CH.date === today();
 const chPool = () => chActive() ? CH.words.filter(w => stateOf(w.key) !== 'known') : [];
 async function buildChallenge(){
   const out = [], seen = new Set(CH && CH.date === today() ? CH.words.map(w => w.key) : []);
+  if (S.src === 'top'){
+    const top = await loadTop() || [];
+    for (const pass of ['new', 'learning']){
+      for (const t of top){
+        if (out.length >= GOAL) break;
+        const [k, c, ar, en, ms, sn, vn, pos] = t; if (seen.has(k) || stateOf(k) !== pass) continue;
+        seen.add(k); let ctx = '';
+        try { const su = await loadSurah(sn); const vv = su.verses.find(x => x.n === vn); if (vv) ctx = vv.w.map(x => x.ar).join(' '); } catch(e){}
+        out.push({ key:k, ar, en, ms, s:sn, verse:vn, pos, ctx, c });
+      }
+    }
+    CH = { date:today(), words:out, src:'top' }; saveCH(); return;
+  }
   for (const pass of ['new', 'learning']){            // brand-new words first, then ones already started
     for (let n = S.surah; n <= 114 && out.length < GOAL; n++){
       let su; try { su = await loadSurah(n); } catch(e){ break; }
       for (const v of su.verses){
-        for (const w of v.w){
+        for (const [wi, w] of v.w.entries()){
           const k = NK(w.ar); if (seen.has(k) || stateOf(k) !== pass) continue;
-          seen.add(k); out.push({ key:k, ar:w.ar, en:w.en, ms:w.ms, s:n, verse:v.n, ctx:v.w.map(x => x.ar).join(' ') });
+          seen.add(k); out.push({ key:k, ar:w.ar, en:w.en, ms:w.ms, s:n, verse:v.n, pos:wi + 1, ctx:v.w.map(x => x.ar).join(' ') });
           if (out.length >= GOAL) break;
         }
         if (out.length >= GOAL) break;
@@ -384,7 +435,7 @@ async function buildChallenge(){
 }
 async function startChallenge(more){
   if (more || !CH || CH.date !== today() || !CH.words.length) await buildChallenge();
-  S.chal = true; save(); cur = null; flipped = false; AGAIN = []; lastKey = null; buzz(); renderLearn();
+  REV = false; S.chal = true; save(); cur = null; flipped = false; AGAIN = []; lastKey = null; buzz(); renderLearn();
 }
 function renderChal(){
   const t = learnedOn(today()), st = chStreak(), pct = Math.min(100, 100 * t / GOAL);
@@ -395,9 +446,16 @@ function renderChal(){
     h += `<div class="dots">${CH.words.map(w => `<i class="${stateOf(w.key)}"></i>`).join('')}</div>
       <div class="top" style="margin-top:8px"><span class="meta">Today's words: green = learned. Each needs 3 right answers in a row.</span><button class="ghost" id="chExit">Exit</button></div>`;
   } else {
-    h += `<div class="top"><span class="meta">${CH && CH.date === today() && CH.words.length ? 'Pick up where you left off.' : 'Learn 10 new words, starting from ' + esc(meta(S.surah)[1]) + '.'}</span><button id="chGo">${CH && CH.date === today() && CH.words.length ? 'Continue' : "Start today's 10"}</button></div>`;
+    h += `<div class="src"><button data-src="surah" class="${S.src !== 'top' ? 'on' : ''}">📖 From ${esc(meta(S.surah)[1])}</button><button data-src="top" class="${S.src === 'top' ? 'on' : ''}">⭐ Most frequent words</button></div>`;
+    h += `<div class="top"><span class="meta">${CH && CH.date === today() && CH.words.length ? 'Pick up where you left off.' : S.src === 'top' ? 'The 300 most common words make up 43% of the Quran.' : 'Learn 10 new words, starting from ' + esc(meta(S.surah)[1]) + '.'}</span><button id="chGo">${CH && CH.date === today() && CH.words.length ? 'Continue' : "Start today's 10"}</button></div>`;
   }
+  const due = duePool().length;
+  h += REV ? `<div class="rev"><span class="meta">🔁 Reviewing words that are due · ${due} left</span><button class="ghost" id="revExit">Exit</button></div>`
+           : `<div class="rev"><span class="meta">🔁 ${due ? `<b>${due}</b> word${due === 1 ? '' : 's'} due for review today` : 'No reviews due today'}</span>${due ? '<button id="revGo">Review</button>' : ''}</div>`;
   $('#chal').innerHTML = h;
+  document.querySelectorAll('#chal [data-src]').forEach(b => b.onclick = () => { if (S.src === b.dataset.src) return; S.src = b.dataset.src; save(); if (CH && CH.date === today() && !CH.words.some(w => stateOf(w.key) !== 'new')) CH = null; renderChal(); });
+  const rg = $('#revGo'); if (rg) rg.onclick = () => { REV = true; QZ = null; cur = null; flipped = false; AGAIN = []; lastKey = null; buzz(); renderLearn(); };
+  const rx = $('#revExit'); if (rx) rx.onclick = () => { REV = false; cur = null; flipped = false; AGAIN = []; renderLearn(); };
   const g = $('#chGo'); if (g) g.onclick = () => startChallenge(false);
   const x = $('#chExit'); if (x) x.onclick = () => { QZ = null; S.chal = false; save(); cur = null; flipped = false; AGAIN = []; renderLearn(); };
 }
@@ -424,8 +482,8 @@ const label = w => S.lang === 'en' ? w.en : S.lang === 'ms' ? (w.ms || w.en) : (
 function startQuiz(){
   const words = CH.words, pool = words.concat(uniqueWords());
   const items = shuffle(words).map((w, i) => {
-    const type = i % 2 ? 'mean' : 'ar';   // half Arabic → meaning, half meaning → Arabic
-    const key = x => type === 'ar' ? label(x) : NK(x.ar);
+    const type = (i % 3 === 2 && w.pos) ? 'listen' : i % 2 ? 'mean' : 'ar';   // Arabic → meaning, meaning → Arabic, and listening
+    const key = x => type === 'ar' ? label(x) : NK(x.ar);   // listening and meaning → Arabic both answer with Arabic
     const seen = new Set([key(w)]), wrong = [];
     for (const x of shuffle(pool)){ const k = key(x); if (!seen.has(k) && x.key !== w.key){ seen.add(k); wrong.push(x); } if (wrong.length === 3) break; }
     return { w, type, choices:shuffle([w].concat(wrong)) };
@@ -446,9 +504,13 @@ function renderQuiz(){
     return;
   }
   const it = QZ.items[QZ.i], w = it.w, pk = QZ.picked;
-  const q = it.type === 'ar' ? `<div class="ar">${esc(w.ar)}</div><div class="note">What does this word mean?</div>` : `<div class="mean">${esc(label(w))}</div><div class="note">Which Arabic word is this?</div>`;
+  const qurl = audioUrl(w.s, w.verse, w.pos);
+  const q = it.type === 'ar' ? `<div class="ar">${esc(w.ar)}</div><div class="note">What does this word mean?</div>`
+          : it.type === 'listen' ? `${spk(qurl, true)}<div class="note">🎧 Listen. Which word did you hear?</div>`
+          : `<div class="mean">${esc(label(w))}</div><div class="note">Which Arabic word is this?</div>`;
+  if (it.type === 'listen' && pk == null && !it.played){ it.played = true; setTimeout(() => play(qurl), 250); }
   const opts = it.choices.map((c, j) => {
-    let cls = 'opt' + (it.type === 'mean' ? ' ar' : '');
+    let cls = 'opt' + (it.type !== 'ar' ? ' ar' : '');
     if (pk != null){ if (c.key === w.key) cls += ' ok'; else if (j === pk) cls += ' bad'; }
     return `<button class="${cls}" data-j="${j}">${esc(it.type === 'ar' ? label(c) : c.ar)}</button>`;
   }).join('');
@@ -458,7 +520,7 @@ function renderQuiz(){
     const j = +b.dataset.j, ok = it.choices[j].key === w.key; QZ.picked = j;
     if (ok){ QZ.score++; buzz(15); } else {
       buzz(40); QZ.missed.push(w);
-      const p = P[w.key]; if (p){ p.box = 1; delete p.at; p.last = Date.now(); save(); }   // back to practice
+      const p = P[w.key]; if (p){ p.box = 1; delete p.at; p.due = today(); p.last = Date.now(); save(); }   // back to practice
     }
     renderQuiz();
     if (ok) setTimeout(() => { if (QZ && QZ.picked === j && QZ.items[QZ.i] === it) nextQ(); }, 900);
@@ -481,7 +543,7 @@ let cur = null, flipped = false, lastKey = null;
 let AGAIN = [], turn = 0;   // words answered "Again" come back after a few other cards
 const AGAIN_GAP = 2;
 function pickCard(){
-  const words = chActive() ? chPool() : uniqueWords();
+  const words = REV ? duePool() : chActive() ? chPool() : uniqueWords();
   if (!words.length) return null;
   const di = AGAIN.findIndex(a => a.due <= turn && a.key !== lastKey);
   if (di >= 0){ const k = AGAIN.splice(di, 1)[0].key, w = words.find(x => x.key === k); if (w) return w; }
@@ -495,14 +557,19 @@ function pickCard(){
 }
 function renderLearn(){
   renderChal();
-  const ch = chActive(), words = ch ? CH.words : uniqueWords();
+  const ch = !REV && chActive(), words = REV ? duePool() : ch ? CH.words : uniqueWords();
   const known = words.filter(w => stateOf(w.key) === 'known').length;
-  $('#fcCount').textContent = ch ? `Challenge: ${known}/${words.length} learned` : `${known}/${words.length} known`;
+  $('#fcCount').textContent = REV ? `Review: ${words.length} due` : ch ? `Challenge: ${known}/${words.length} learned` : `${known}/${words.length} known`;
   document.querySelectorAll('#dirSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.dir));
   if (QZ && ch){ renderQuiz(); return; }
   if (cur && ch && stateOf(cur.key) === 'known') cur = null;
+  if (cur && REV && !words.some(x => x.key === cur.key)) cur = null;
   if (!cur) cur = pickCard();
   const card = $('#card');
+  if (!cur && REV){
+    card.innerHTML = `<div class="done"><div class="big">✅</div><b>All reviews done for today!</b><br>Words you got right come back later: 1, 2, 4, 8 then 16 days.<div class="row2"><button class="good" id="revDone">Back</button></div></div>`;
+    $('#fcBtns').style.visibility = 'hidden'; $('#revDone').onclick = () => { REV = false; cur = null; renderLearn(); }; return;
+  }
   if (!cur){
     const t = learnedOn(today());
     card.innerHTML = ch
@@ -517,33 +584,35 @@ function renderLearn(){
   const w = cur;
   let cs = CUR.n, ctext = w.ctx;
   if (w.s){ cs = w.s; } else { const v = CUR.verses.find(x => x.n === w.verse); ctext = v ? v.w.map(x => x.ar).join(' ') : ''; }
-  const ctx = `From ${cs}:${w.verse} · <span class="ar" style="font-size:18px">${esc(ctext)}</span>`;
+  const ctx = cs && w.verse ? `From ${cs}:${w.verse}${ctext ? ` · <span class="ar" style="font-size:18px">${esc(ctext)}</span>` : ''}` : '';
+  const url = audioUrl(cs, w.verse, w.pos);
   const m = (S.lang !== 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '') + (S.lang !== 'en' ? (w.ms ? `<div class="meaning ms">${esc(w.ms)}</div>` : (S.lang === 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '')) : '');
   if (S.dir === 'ar'){
     card.innerHTML = flipped
-      ? `<div class="ar big" style="font-size:40px">${esc(w.ar)}</div>${m}<div class="ctx">${ctx}</div>`
-      : `<div class="ar big">${esc(w.ar)}</div><div class="hint">Tap to see the meaning</div>`;
+      ? `<div class="ar big" style="font-size:40px">${esc(w.ar)}</div>${spk(url)}${m}<div class="ctx">${ctx}</div>`
+      : `<div class="ar big">${esc(w.ar)}</div>${spk(url)}<div class="hint">Tap to see the meaning</div>`;
   } else {
     card.innerHTML = flipped
-      ? `${m}<div class="ar big" style="font-size:44px">${esc(w.ar)}</div><div class="ctx">${ctx}</div>`
+      ? `${m}<div class="ar big" style="font-size:44px">${esc(w.ar)}</div>${spk(url)}<div class="ctx">${ctx}</div>`
       : `${m}<div class="hint">Picture the Arabic word, then tap</div>`;
   }
   $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
 }
 $('#card').onclick = () => { if (QZ && chActive()) return; if (!cur) return; if (!flipped){ flipped = true; buzz(); renderLearn(); } };
-const words_len = () => (chActive() ? chPool() : uniqueWords()).length;
+const words_len = () => (REV ? duePool() : chActive() ? chPool() : uniqueWords()).length;
 function answer(good){
   const k = cur.key, before = stateOf(k);
   const p = P[k] || { box:0, n:0 };
-  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, cur, cur.verse, cur.s);
+  p.box = good ? Math.min(p.box + 1, 5) : 0; schedule(p, good); p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, cur, cur.verse, cur.s);
   const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
   if (good && before !== 'known' && stateOf(k) === 'known'){
     toast('New word known ✓ ' + cur.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
     if (learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
-    else if (!chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
+    else if (!REV && !chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
   if (!good) toast('Again: it will come back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
+  if (REV && good) AGAIN = AGAIN.filter(a => a.key !== k);
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
 }
 $('#bAgain').onclick = () => answer(false);
@@ -598,6 +667,7 @@ function renderProg(){
       English word meanings: Quran.com word-by-word data, via the npm package @kmaslesa/holy-quran-word-by-word-full-data.
       Malay verse meaning: Abdullah Muhammad Basmeih (the Tafsir Pimpinan Ar-Rahman translation), via <a href="https://tanzil.net">tanzil.net</a>, the same Malay translation Quran.com uses. Free for non-commercial use, unchanged.
       Malay word meanings: draft written for this app (no open Malay word-by-word source exists); please check against a trusted teacher.
+      Word audio: Quran.com word-by-word recordings (audio.qurancdn.com). Word roots: Quranic Arabic Corpus (corpus.quran.com, GNU GPL).
       The Arabic was checked word for word against the King Fahd Complex (Madinah) Uthmani Hafs text.
     </div>
     <button class="btn" id="reset">Reset progress</button>
@@ -633,14 +703,19 @@ function renderWords(){
   for (let i = 6; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); const ds = today(d); const c = known.filter(x => x.at === ds).length; per.push([d, c]); mx = Math.max(mx, c); }
   per.forEach(([d, c]) => bars += `<div><b>${c || ''}</b><i style="height:${Math.round(60 * c / mx)}px"></i>${'SMTWTFS'[d.getDay()]}</div>`);
   const q = WQ.trim().toLowerCase();
-  let rows = (WF === 'known' ? known : learning).filter(x => !q || (x.en || '').toLowerCase().includes(q) || (x.ms || '').toLowerCase().includes(q) || (x.ar || '').includes(WQ.trim()) || meta(x.s)[1].toLowerCase().includes(q));
-  rows.sort((a, b) => (b.at || '').localeCompare(a.at || '') || (b.last || 0) - (a.last || 0));
+  let rows = (WF === 'learning' ? learning : known).filter(x => !q || (x.en || '').toLowerCase().includes(q) || (x.ms || '').toLowerCase().includes(q) || (x.ar || '').includes(WQ.trim()) || meta(x.s)[1].toLowerCase().includes(q));
+  if (WF === 'root'){
+    if (!ROOTS) rows = [];
+    else { const cnt = {}; rows.forEach(x => { x.root = ROOTS[x.key] || ''; cnt[x.root] = (cnt[x.root] || 0) + 1; }); rows.forEach(x => x.rn = cnt[x.root]);
+      rows.sort((a, b) => (!a.root) - (!b.root) || b.rn - a.rn || a.root.localeCompare(b.root) || timesIn(b.key) - timesIn(a.key)); }
+  } else rows.sort((a, b) => (b.at || '').localeCompare(a.at || '') || (b.last || 0) - (a.last || 0));
   let list = '', last = null;
   rows.slice(0, 500).forEach(x => {
     if (WF === 'known' && x.at !== last){ last = x.at; list += `<div class="dh">${x.at ? dayLabel(x.at) : 'Earlier'}</div>`; }
+    if (WF === 'root' && x.root !== last){ last = x.root; list += `<div class="dh">🌱 <bdi class="ar" style="font-size:18px">${esc((x.root || 'no root').replace(/-/g, ' '))}</bdi> · ${x.rn} learned</div>`; }
     list += `<div class="li lw" data-k="${esc(x.key)}"><span style="flex:1">${S.lang !== 'ms' ? `<span>${esc(x.en || '…')}</span><br>` : ''}${S.lang !== 'en' ? `<small>${esc(x.ms || '—')}</small><br>` : ''}<span class="ref">${x.s}. ${esc(meta(x.s)[1])}${x.v ? ' · ' + x.s + ':' + x.v : ''}</span></span><span class="ar">${esc(x.ar || x.key)}</span></div>`;
   });
-  if (!rows.length) list = `<p class="note">${q ? 'No match.' : WF === 'known' ? 'No learned words yet. Use Learn, or tap a word in Read and mark it as known.' : 'No words in progress.'}</p>`;
+  if (!rows.length) list = `<p class="note">${WF === 'root' && !ROOTS ? 'Loading roots…' : q ? 'No match.' : WF === 'known' ? 'No learned words yet. Use Learn, or tap a word in Read and mark it as known.' : 'No words in progress.'}</p>`;
   $('#v-words').innerHTML = `
     <div class="stats">
       <div class="stat"><b>${known.length}</b><span>words learned</span></div>
@@ -648,21 +723,27 @@ function renderWords(){
       <div class="stat"><b>${nWeek}</b><span>last 7 days</span></div>
     </div>
     <div class="panel"><h3>🏦 Word bank</h3>${FORMS ? (() => { const U = Object.keys(FORMS).length, pc = 100 * known.length / U; return `<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px;color:var(--gold2)">${pc < 10 ? pc.toFixed(2) : pc.toFixed(1)}%</b><span class="note">${known.length.toLocaleString()} of ${U.toLocaleString()} unique words in the Quran learned</span></div><div class="bar"><i style="width:${Math.min(100, pc)}%"></i></div>`; })() : '<div class="note">Counting…</div>'}</div>
+    ${TOP ? (() => { const t3 = TOP.slice(0, 300), kn = t3.filter(t => stateOf(t[0]) === 'known').length, cov = t3.reduce((a, t) => a + t[1], 0), kc = t3.filter(t => stateOf(t[0]) === 'known').reduce((a, t) => a + t[1], 0);
+      return `<div class="panel"><h3>⭐ Top 300 words</h3><div class="note"><b>${kn}/300</b> learned. These 300 words make up ${(100 * cov / 77429).toFixed(0)}% of the Quran; the ones you know cover ${(100 * kc / 77429).toFixed(1)}%.</div><div class="bar"><i style="width:${100 * kn / 300}%"></i></div><div class="note" style="margin-top:4px">Choose "Most frequent words" in Learn's daily challenge to work through them.</div></div>`; })() : ''}
     <div class="panel"><h3>Across the whole Quran</h3><div class="note">${FORMS ? `Your ${known.length} learned words appear <b>${occ.toLocaleString()}</b> times in the Quran: <b>${(100 * occ / TOTAL).toFixed(1)}%</b> of all its words. Each repeat of a learned word counts as learned.` : 'Counting…'}</div><div class="bar"><i style="width:${FORMS ? Math.min(100, 100 * occ / TOTAL) : 0}%"></i></div></div>
     <div class="panel"><h3>Words learned per day</h3><div class="bars">${bars}</div></div>
-    <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Word bank (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button></div>
+    <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Word bank (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button><button data-f="root" class="${WF === 'root' ? 'on' : ''}">By root</button></div>
     <input class="search" id="wq" placeholder="Search meaning, Arabic or surah" value="${esc(WQ)}" autocomplete="off">
     <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>
     <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Learning a word once marks every place the same Arabic word appears. Tap a word to change it.</p>`;
   document.querySelectorAll('#v-words .chips button').forEach(b => b.onclick = () => { WF = b.dataset.f; buzz(); renderWords(); });
   $('#wq').oninput = e => { WQ = e.target.value; const pos = e.target.selectionStart; renderWords(); const i = $('#wq'); i.focus(); i.setSelectionRange(pos, pos); };
   $('#wl').onclick = e => { const el = e.target.closest('.lw'); if (!el) return; const k = el.dataset.k, p = P[k], kn = p.box >= KNOWN_BOX;
-    openSheet(`<div class="ar">${esc(p.ar || '')}</div><div class="row" style="font-size:18px">${esc(p.en || '')}</div><div class="row" style="font-size:18px;color:var(--gold2)">${esc(p.ms || '')}</div>
+    const u2 = audioUrl(p.s, p.v, p.pos); play(u2);
+    openSheet(`<div class="ar">${esc(p.ar || '')}</div>${spk(u2)}<div class="row" style="font-size:18px">${esc(p.en || '')}</div><div class="row" style="font-size:18px;color:var(--gold2)">${esc(p.ms || '')}</div>
+      ${rootHTML(k)}
       <div class="row note">${p.s ? 'First learned in surah ' + p.s : ''}${p.v ? ', verse ' + p.v : ''}${timesIn(k) ? ' · appears ' + timesIn(k) + '× in the Quran' : ''}${p.at ? ' · learned ' + dayLabel(p.at) : ''}</div>
       <button class="btn" id="mk">${kn ? 'Mark as still learning' : 'Mark as learned'}</button><button class="btn" id="cl">Close</button>`);
-    $('#mk').onclick = () => { p.box = kn ? 1 : KNOWN_BOX; p.last = Date.now(); if (kn) delete p.at; else p.at = today(); save(); closeSheet(); cur = null; renderAll(); toast(kn ? 'Back to learning' : 'Marked as learned ✓'); };
+    $('#mk').onclick = () => { p.box = kn ? 1 : KNOWN_BOX; schedule(p, !kn); p.last = Date.now(); if (kn) delete p.at; else p.at = today(); save(); closeSheet(); cur = null; renderAll(); toast(kn ? 'Back to learning' : 'Marked as learned ✓'); };
     $('#cl').onclick = closeSheet; };
   if (!FORMS) loadForms().then(f => { if (f && S.view === 'words') renderWords(); });
+  if (!TOP) loadTop().then(t => { if (t && S.view === 'words') renderWords(); });
+  if (WF === 'root' && !ROOTS) loadRoots().then(r => { if (r && S.view === 'words') renderWords(); });
   if (!renderWords.filled){ renderWords.filled = true; fillMissing().then(ch => { if (ch && S.view === 'words') renderWords(); }); }
 }
 
