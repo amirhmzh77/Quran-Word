@@ -23,7 +23,7 @@
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
 body{min-height:100dvh;padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
 .ar{font-family:"Amiri Quran","Geeza Pro","Noto Naskh Arabic","Traditional Arabic",serif;direction:rtl}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 14px 8px;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 8px;border-bottom:1px solid var(--line)}
 .hrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 h1{font-size:18px;margin:0;color:var(--gold2);letter-spacing:.3px}
 .seg{display:flex;background:var(--card);border-radius:10px;padding:2px}
@@ -214,7 +214,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -609,20 +609,41 @@ function renderLearn(){
   const ctx = cs && w.verse ? `From ${cs}:${w.verse}${ctext ? ` · <span class="ar" style="font-size:18px">${esc(ctext)}</span>` : ''}` : '';
   const url = audioUrl(cs, w.verse, w.pos);
   const m = (S.lang !== 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '') + (S.lang !== 'en' ? (w.ms ? `<div class="meaning ms">${esc(w.ms)}</div>` : (S.lang === 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '')) : '');
-  if (S.dir === 'ar'){
-    card.innerHTML = flipped
-      ? `<div class="ar big" style="font-size:40px">${esc(w.ar)}</div>${spk(url)}${m}<div class="ctx">${ctx}</div>`
-      : `<div class="ar big">${esc(w.ar)}</div>${spk(url)}<div class="hint">Tap to see the meaning</div>`;
-  } else {
-    card.innerHTML = flipped
-      ? `${m}<div class="ar big" style="font-size:44px">${esc(w.ar)}</div>${spk(url)}<div class="ctx">${ctx}</div>`
-      : `${m}<div class="hint">Picture the Arabic word, then tap</div>`;
-  }
-  $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
+  // multiple choice: the question on top, 4 possible answers below
+  const type = S.dir === 'ar' ? 'ar' : 'mean';
+  if (!w.mc || w.mc.type !== type) w.mc = { type, choices:mcChoices(w, type), picked:null };
+  const mc = w.mc, pk = mc.picked, done = pk != null;
+  const q = type === 'ar' ? `<div class="ar big" style="font-size:44px">${esc(w.ar)}</div>${spk(url)}<div class="hint">What does it mean?</div>`
+                          : `${m}<div class="hint">Which Arabic word is it?</div>`;
+  const opts = mc.choices.map((c, j) => {
+    let cls = 'opt' + (type === 'mean' ? ' ar' : '');
+    if (done){ if (c.key === w.key) cls += ' ok'; else if (j === pk) cls += ' bad'; }
+    return `<button class="${cls}" data-j="${j}">${esc(type === 'ar' ? label(c) : c.ar)}</button>`;
+  }).join('');
+  const after = done ? `${type === 'mean' ? `<div class="ar" style="font-size:34px;margin-top:6px">${esc(w.ar)}</div>${spk(url)}` : m}<div class="ctx">${ctx}</div>
+      ${mc.choices[pk].key === w.key ? '' : '<button class="next" id="fcNext">Next</button>'}` : '';
+  card.innerHTML = `<div class="quiz">${q}<div style="margin-top:10px">${opts}</div>${after}</div>`;
+  $('#fcBtns').style.visibility = 'hidden'; $('#fcBtns').style.display = 'none';
+  card.querySelectorAll('.opt').forEach(b => b.onclick = e => {
+    e.stopPropagation(); if (mc.picked != null) return;
+    const j = +b.dataset.j, ok = mc.choices[j].key === w.key; mc.picked = j;
+    buzz(ok ? 15 : 40); if (type === 'mean' || !ok) play(url);
+    renderLearn();
+    if (ok) setTimeout(() => { if (cur === w && mc.picked === j) answer(true); }, 900);
+  });
+  const nx = $('#fcNext'); if (nx) nx.onclick = e => { e.stopPropagation(); answer(false); };
 }
-$('#card').onclick = () => { if (GAME) return; if (QZ && chActive()) return; if (!cur) return; if (!flipped){ flipped = true; buzz(); renderLearn(); } };
+function mcChoices(w, type){
+  const key = x => type === 'ar' ? label(x) : NK(x.ar);
+  let pool = (chActive() ? CH.words : []).concat(uniqueWords(), (TOP || []).slice(0, 200).map(t => ({ key:t[0], ar:t[2], en:t[3], ms:t[4] })));
+  const seen = new Set([key(w)]), wrong = [];
+  for (const x of shuffle(pool)){ if (!x.en) continue; const k = key(x); if (!seen.has(k) && x.key !== w.key){ seen.add(k); wrong.push(x); } if (wrong.length === 3) break; }
+  return shuffle([w].concat(wrong));
+}
+$('#card').onclick = () => {};
 const words_len = () => (REV ? duePool() : chActive() ? chPool() : uniqueWords()).length;
 function answer(good){
+  if (cur) delete cur.mc;
   const k = cur.key, before = stateOf(k);
   const p = P[k] || { box:0, n:0 };
   p.box = good ? Math.min(p.box + 1, 5) : 0; schedule(p, good); p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, cur, cur.verse, cur.s);
@@ -633,7 +654,7 @@ function answer(good){
     else if (!REV && !chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
-  if (!good) toast('Again: it will come back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
+  if (!good) toast('Not quite. This word comes back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
   if (REV && good) AGAIN = AGAIN.filter(a => a.key !== k);
   if (good) checkBadges();
   lastKey = k; cur = pickCard(); flipped = false; renderLearn(); $('#subline').textContent = subline();
