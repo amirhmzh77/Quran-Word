@@ -50,6 +50,20 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);margin:0 2px 12px}
 .toggle input{width:18px;height:18px;accent-color:var(--gold)}
 /* flashcards */
+.chal{background:linear-gradient(135deg,#fff4ea,#f0eafb);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.chal .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chal h3{margin:0;font-size:15px;color:var(--gold2)}
+.chal .num{font-size:22px;font-weight:800;color:var(--tx)}
+.chal .bar{margin:8px 0 6px}
+.chal .meta{font-size:12px;color:var(--mut)}
+.chal .dots{display:flex;gap:5px;margin-top:8px}
+.chal .dots i{flex:1;height:8px;border-radius:4px;background:#e3e7e4}
+.chal .dots i.learning{background:var(--gold)}.chal .dots i.known{background:var(--grn)}
+.chal button{border:0;border-radius:10px;padding:8px 12px;font-weight:700;font-size:13px;background:var(--gold);color:#2f2350}
+.chal button.ghost{background:#ffffffaa;color:var(--mut)}
+.done{font-size:15px;line-height:1.6}.done .big{font-size:54px;line-height:1.2}
+.done .row2{display:flex;gap:8px;margin-top:14px;width:100%}
+.done .row2 button{flex:1;border:0;border-radius:12px;padding:12px;font-weight:700;font-size:14px}
 .fc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;color:var(--mut)}
 .card{background:var(--card);border-radius:18px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 16px;text-align:center;border:1px solid var(--gold);box-shadow:0 6px 20px #7a5fb51a;cursor:pointer;user-select:none}
 .card .big{font-size:52px;line-height:1.7;color:var(--tx)}
@@ -137,6 +151,7 @@ nav button.on{color:var(--gold2)}
   <section class="view on" id="v-read"></section>
 
   <section class="view" id="v-learn">
+    <div class="chal" id="chal"></div>
     <div class="fc-top">
       <span id="fcCount"></span>
       <div class="seg" id="dirSeg"><button data-d="ar">Arabic → Meaning</button><button data-d="mean">Meaning → Arabic</button></div>
@@ -155,7 +170,7 @@ nav button.on{color:var(--gold2)}
 <nav>
   <button data-v="read" class="on"><span class="ic">📖</span>Read</button>
   <button data-v="learn"><span class="ic">🃏</span>Learn</button>
-  <button data-v="words"><span class="ic">⭐</span>My Words</button>
+  <button data-v="words"><span class="ic">🏦</span>Word Bank</button>
   <button data-v="prog"><span class="ic">📈</span>Progress</button>
 </nav>
 
@@ -165,7 +180,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -235,7 +250,7 @@ function uniqueWords(){
   }));
   return UW = [...seen.values()];
 }
-function stamp(k, w, v){ const p = P[k]; if (!p) return; if (!p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; } if (!p.s && CUR){ p.s = CUR.n; if (v) p.v = v; } if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
+function stamp(k, w, v, s){ const p = P[k]; if (!p) return; if (!p.en){ p.ar = w.ar; p.en = w.en; p.ms = w.ms; } if (!p.s && (s || CUR)){ p.s = s || CUR.n; if (v) p.v = v; } if (p.box >= KNOWN_BOX){ if (!p.at) p.at = today(); } else delete p.at; }
 const stateOf = k => { const p = P[k]; if (!p || !p.n) return 'new'; return p.box >= KNOWN_BOX ? 'known' : 'learning'; };
 
 function msHTML(w, cls){
@@ -295,7 +310,8 @@ function openWord(v, w){
   $('#mk').onclick = () => {
     const p = P[k] || { box:0, n:0 };
     p.box = st === 'known' ? 1 : KNOWN_BOX;
-    p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
+    const t0 = learnedOn(today()); p.n = Math.max(1, p.n); p.last = Date.now(); P[k] = p; stamp(k, w, v.n); save();
+    if (st !== 'known' && learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
     closeSheet(); renderAll(); toast(st === 'known' ? 'Back to learning' : 'Marked as known ✓' + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '× in the Quran' : ''));
   };
   $('#cl').onclick = closeSheet;
@@ -325,12 +341,68 @@ async function go(n){
   window.scrollTo(0, 0); renderAll();
 }
 
+// ---------- 10 words a day challenge ----------
+const GOAL = 10;
+let CH = LS.get('qw.challenge', null);   // {date, words:[{key, ar, en, ms, s, verse, ctx}]}
+const saveCH = () => LS.set('qw.challenge', CH);
+function learnedOn(d){ let n = 0; for (const k in P){ const p = P[k]; if (p.at === d && p.box >= KNOWN_BOX) n++; } return n; }
+function chStreak(){
+  const per = {}; for (const k in P){ const p = P[k]; if (p.at && p.box >= KNOWN_BOX) per[p.at] = (per[p.at] || 0) + 1; }
+  let n = 0; const d = new Date();
+  if ((per[today(d)] || 0) < GOAL) d.setDate(d.getDate() - 1); // today not finished yet doesn't break the streak
+  while ((per[today(d)] || 0) >= GOAL){ n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+const chActive = () => S.chal && CH && CH.date === today();
+const chPool = () => chActive() ? CH.words.filter(w => stateOf(w.key) !== 'known') : [];
+async function buildChallenge(){
+  const out = [], seen = new Set(CH && CH.date === today() ? CH.words.map(w => w.key) : []);
+  for (const pass of ['new', 'learning']){            // brand-new words first, then ones already started
+    for (let n = S.surah; n <= 114 && out.length < GOAL; n++){
+      let su; try { su = await loadSurah(n); } catch(e){ break; }
+      for (const v of su.verses){
+        for (const w of v.w){
+          const k = NK(w.ar); if (seen.has(k) || stateOf(k) !== pass) continue;
+          seen.add(k); out.push({ key:k, ar:w.ar, en:w.en, ms:w.ms, s:n, verse:v.n, ctx:v.w.map(x => x.ar).join(' ') });
+          if (out.length >= GOAL) break;
+        }
+        if (out.length >= GOAL) break;
+      }
+    }
+  }
+  CH = { date:today(), words:out }; saveCH();
+}
+async function startChallenge(more){
+  if (more || !CH || CH.date !== today() || !CH.words.length) await buildChallenge();
+  S.chal = true; save(); cur = null; flipped = false; AGAIN = []; lastKey = null; buzz(); renderLearn();
+}
+function renderChal(){
+  const t = learnedOn(today()), st = chStreak(), pct = Math.min(100, 100 * t / GOAL);
+  const done = t >= GOAL;
+  let h = `<div class="top"><div><h3>🎯 10 words a day</h3><div class="meta">${done ? 'Done for today! 🎉' : `${GOAL - t} more to go today`} · 🔥 ${st}-day streak</div></div><div class="num">${t}<small style="font-size:14px;color:var(--mut)">/${GOAL}</small></div></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>`;
+  if (chActive()){
+    h += `<div class="dots">${CH.words.map(w => `<i class="${stateOf(w.key)}"></i>`).join('')}</div>
+      <div class="top" style="margin-top:8px"><span class="meta">Today's words: green = learned. Each needs 3 right answers in a row.</span><button class="ghost" id="chExit">Exit</button></div>`;
+  } else {
+    h += `<div class="top"><span class="meta">${CH && CH.date === today() && CH.words.length ? 'Pick up where you left off.' : 'Learn 10 new words, starting from ' + esc(meta(S.surah)[1]) + '.'}</span><button id="chGo">${CH && CH.date === today() && CH.words.length ? 'Continue' : "Start today's 10"}</button></div>`;
+  }
+  $('#chal').innerHTML = h;
+  const g = $('#chGo'); if (g) g.onclick = () => startChallenge(false);
+  const x = $('#chExit'); if (x) x.onclick = () => { S.chal = false; save(); cur = null; flipped = false; AGAIN = []; renderLearn(); };
+}
+function celebrate(){
+  try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch(e){}
+  toast('🎉 10 words today! Challenge complete · 🔥 ' + chStreak() + '-day streak');
+}
+
 // ---------- flashcards (simple Leitner boxes) ----------
 let cur = null, flipped = false, lastKey = null;
 let AGAIN = [], turn = 0;   // words answered "Again" come back after a few other cards
 const AGAIN_GAP = 2;
 function pickCard(){
-  const words = uniqueWords();
+  const words = chActive() ? chPool() : uniqueWords();
+  if (!words.length) return null;
   const di = AGAIN.findIndex(a => a.due <= turn && a.key !== lastKey);
   if (di >= 0){ const k = AGAIN.splice(di, 1)[0].key, w = words.find(x => x.key === k); if (w) return w; }
   let best = null, bp = null;
@@ -342,14 +414,28 @@ function pickCard(){
   return best;
 }
 function renderLearn(){
-  const words = uniqueWords();
+  renderChal();
+  const ch = chActive(), words = ch ? CH.words : uniqueWords();
   const known = words.filter(w => stateOf(w.key) === 'known').length;
-  $('#fcCount').textContent = `${known}/${words.length} known`;
+  $('#fcCount').textContent = ch ? `Challenge: ${known}/${words.length} learned` : `${known}/${words.length} known`;
   document.querySelectorAll('#dirSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.dir));
+  if (cur && ch && stateOf(cur.key) === 'known') cur = null;
   if (!cur) cur = pickCard();
-  const w = cur, card = $('#card');
-  const v = CUR.verses.find(x => x.n === w.verse);
-  const ctx = `From ${CUR.n}:${w.verse} · <span class="ar" style="font-size:18px">${esc(v.w.map(x => x.ar).join(' '))}</span>`;
+  const card = $('#card');
+  if (!cur){
+    const t = learnedOn(today());
+    card.innerHTML = ch
+      ? `<div class="done"><div class="big">🎉</div><b>All ${words.length} challenge words learned!</b><br>${t} new word${t === 1 ? '' : 's'} today · 🔥 ${chStreak()}-day streak<div class="row2"><button class="good" id="chMore">10 more words</button><button class="again" id="chBack">Back to ${esc(CUR.name)}</button></div></div>`
+      : `<div class="done"><div class="big">🌟</div><b>Every word in ${esc(CUR.name)} is known.</b><br>Pick another surah, or start today's challenge.</div>`;
+    $('#fcBtns').style.visibility = 'hidden';
+    const mo = $('#chMore'); if (mo) mo.onclick = () => startChallenge(true);
+    const bk = $('#chBack'); if (bk) bk.onclick = () => { S.chal = false; save(); cur = null; renderLearn(); };
+    return;
+  }
+  const w = cur;
+  let cs = CUR.n, ctext = w.ctx;
+  if (w.s){ cs = w.s; } else { const v = CUR.verses.find(x => x.n === w.verse); ctext = v ? v.w.map(x => x.ar).join(' ') : ''; }
+  const ctx = `From ${cs}:${w.verse} · <span class="ar" style="font-size:18px">${esc(ctext)}</span>`;
   const m = (S.lang !== 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '') + (S.lang !== 'en' ? (w.ms ? `<div class="meaning ms">${esc(w.ms)}</div>` : (S.lang === 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '')) : '');
   if (S.dir === 'ar'){
     card.innerHTML = flipped
@@ -363,15 +449,16 @@ function renderLearn(){
   $('#fcBtns').style.visibility = flipped ? 'visible' : 'hidden';
 }
 $('#card').onclick = () => { if (!flipped){ flipped = true; buzz(); renderLearn(); } };
-const words_len = () => uniqueWords().length;
+const words_len = () => (chActive() ? chPool() : uniqueWords()).length;
 function answer(good){
   const k = cur.key, before = stateOf(k);
   const p = P[k] || { box:0, n:0 };
-  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p; stamp(k, cur, cur.verse);
+  p.box = good ? Math.min(p.box + 1, 5) : 0; p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, cur, cur.verse, cur.s);
   const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
   if (good && before !== 'known' && stateOf(k) === 'known'){
     toast('New word known ✓ ' + cur.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
-    if (uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
+    if (learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
+    else if (!chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   }
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
   if (!good) toast('Again: it will come back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
@@ -471,9 +558,10 @@ function renderWords(){
       <div class="stat"><b>${nToday}</b><span>today</span></div>
       <div class="stat"><b>${nWeek}</b><span>last 7 days</span></div>
     </div>
+    <div class="panel"><h3>🏦 Word bank</h3>${FORMS ? (() => { const U = Object.keys(FORMS).length, pc = 100 * known.length / U; return `<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px;color:var(--gold2)">${pc < 10 ? pc.toFixed(2) : pc.toFixed(1)}%</b><span class="note">${known.length.toLocaleString()} of ${U.toLocaleString()} unique words in the Quran learned</span></div><div class="bar"><i style="width:${Math.min(100, pc)}%"></i></div>`; })() : '<div class="note">Counting…</div>'}</div>
     <div class="panel"><h3>Across the whole Quran</h3><div class="note">${FORMS ? `Your ${known.length} learned words appear <b>${occ.toLocaleString()}</b> times in the Quran: <b>${(100 * occ / TOTAL).toFixed(1)}%</b> of all its words. Each repeat of a learned word counts as learned.` : 'Counting…'}</div><div class="bar"><i style="width:${FORMS ? Math.min(100, 100 * occ / TOTAL) : 0}%"></i></div></div>
     <div class="panel"><h3>Words learned per day</h3><div class="bars">${bars}</div></div>
-    <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Learned (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button></div>
+    <div class="chips"><button data-f="known" class="${WF === 'known' ? 'on' : ''}">Word bank (${known.length})</button><button data-f="learning" class="${WF === 'learning' ? 'on' : ''}">Still learning (${learning.length})</button></div>
     <input class="search" id="wq" placeholder="Search meaning, Arabic or surah" value="${esc(WQ)}" autocomplete="off">
     <div class="panel"><div class="list" id="wl">${list}</div>${rows.length > 500 ? '<p class="note">Showing the newest 500. Search to find others.</p>' : ''}</div>
     <p class="note">A word counts as learned after 3 correct flashcard answers in a row, or when you mark it as known. Learning a word once marks every place the same Arabic word appears. Tap a word to change it.</p>`;
@@ -490,7 +578,7 @@ function renderWords(){
 }
 
 // ---------- shell ----------
-function subline(){ const words = uniqueWords(), known = words.filter(w => stateOf(w.key) === 'known').length; return `${known}/${words.length} words known`; }
+function subline(){ const words = uniqueWords(), known = words.filter(w => stateOf(w.key) === 'known').length; return `${known}/${words.length} known · 🎯 ${learnedOn(today())}/${GOAL} today`; }
 function renderAll(){
   document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.l === S.lang));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
