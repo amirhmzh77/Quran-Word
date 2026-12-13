@@ -96,6 +96,19 @@ main{padding:12px 12px 20px;max-width:640px;margin:0 auto}
 .quiz .opt.ok{background:#d5f2df;border-color:var(--grn)}.quiz .opt.bad{background:#fbe0dc;border-color:var(--red)}
 .quiz .next{width:100%;margin-top:10px;border:0;border-radius:12px;padding:12px;font-weight:700;background:var(--gold);color:#2f2350}
 .quiz .miss{font-size:14px;margin-top:8px}.quiz .miss div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+.lsn{background:linear-gradient(135deg,#eef0fc,#e9f7ef);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.lsn .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.lsn h3{margin:0;font-size:15px;color:var(--gold2)}
+.lsn .meta{font-size:12px;color:var(--mut)}.lsn button{border:0;border-radius:10px;padding:8px 12px;font-weight:700;font-size:13px;background:var(--gold);color:#2f2350}
+.xp{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin-top:6px}.xp .bar{flex:1;margin:0}.xp .bar i{background:linear-gradient(90deg,#ffd9b8,#f6b98f)}
+.path{display:flex;gap:5px;overflow-x:auto;padding:8px 0 2px;-webkit-overflow-scrolling:touch}.path button{flex:none;width:34px;height:34px;border-radius:50%;padding:0;font-size:12px;background:#ffffffcc;color:var(--mut)}
+.path button.dn{background:var(--grn);color:#1f4a33}.path button.nx{background:var(--gold);color:#2f2350;outline:2px solid #fff}
+.lchips{direction:rtl;display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.lchips span{background:#ffffffcc;border-radius:8px;padding:0 8px;font-family:'Amiri Quran',serif;font-size:19px}
+.lchips span.known{background:#d5f2df}.lchips span.learning{background:#ece4fb}
+.steps{display:flex;gap:4px;margin:2px 0 10px}.steps i{flex:1;font-style:normal;text-align:center;font-size:11px;padding:4px 0;border-radius:8px;background:var(--card2);color:var(--mut)}
+.steps i.on{background:var(--gold);color:#2f2350;font-weight:700}.steps i.dn{background:#d5f2df;color:#1f4a33}
+.refl{background:linear-gradient(135deg,#fff4ea,#f0eafb);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px;line-height:1.5}
+.ayw span.hl{background:#ffe3c4}
+.xpgain{color:#c0703f;font-weight:800;font-size:13px;text-align:center;margin-top:4px}
 .fc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;color:var(--mut)}
 .card{background:var(--card);border-radius:18px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 16px;text-align:center;border:1px solid var(--gold);box-shadow:0 6px 20px #7a5fb51a;cursor:pointer;user-select:none}
 .card .big{font-size:52px;line-height:1.7;color:var(--tx)}
@@ -183,6 +196,7 @@ nav button.on{color:var(--gold2)}
   <section class="view on" id="v-read"></section>
 
   <section class="view" id="v-learn">
+    <div class="lsn" id="lessons"></div>
     <div class="ayah" id="ayah"></div>
     <div class="chal" id="chal"></div>
     <div class="fc-top">
@@ -214,7 +228,7 @@ nav button.on{color:var(--gold2)}
 
 <script>
 {
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 const KNOWN_BOX = 3;   // a word counts as "known" after 3 correct reviews in a row
 const PAGE = 25;       // verses rendered at a time in Read
 
@@ -490,12 +504,24 @@ let QZ = null;   // {items, i, score, missed, picked}
 let QR = LS.get('qw.quiz', {});   // 'YYYY-MM-DD' -> best score today
 let QL = LS.get('qw.quizlog', null); // every quiz taken: [{t, d, score, n}]
 if (!QL){ QL = Object.keys(QR).sort().map(d => ({ t:0, d, score:QR[d], n:GOAL })); LS.set('qw.quizlog', QL); }
+// ---------- XP: 1 XP per right answer (cards, quizzes, games, lessons) + 10 XP per finished lesson ----------
+const XP_GOAL = 30;
+let XP = LS.get('qw.xp', { d:{} });   // XP earned outside quizzes/games, by day (quiz and game XP = their scores in qw.quizlog)
+const xpOf = d => (XP.d[d] || 0) + QL.filter(q => q.d === d).reduce((a, q) => a + q.score, 0);
+const xpToday = () => xpOf(today());
+const xpTotal = () => Object.values(XP.d).reduce((a, b) => a + b, 0) + QL.reduce((a, q) => a + q.score, 0);
+function gainXP(n, logged){   // logged = already counted through qw.quizlog
+  if (!n) return; const d = today(), before = xpToday() - (logged ? n : 0);
+  if (!logged){ XP.d[d] = (XP.d[d] || 0) + n; LS.set('qw.xp', XP); }
+  if (before < XP_GOAL && xpToday() >= XP_GOAL) setTimeout(() => { toast('⚡ Daily goal reached: ' + XP_GOAL + ' XP today!'); try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch(e){} }, 1300);
+}
+function xpHTML(){ const t = xpToday(), u = understanding(); return `<div class="xp"><span>⚡ <b style="color:var(--tx)">${t}</b>/${XP_GOAL} XP today</span><div class="bar"><i style="width:${Math.min(100, 100 * t / XP_GOAL)}%"></i></div><span>${u.level} · ${u.pts} XP</span></div>`; }
 const LEVELS = [[0, 'Beginner'], [50, 'Learner'], [150, 'Skilled'], [400, 'Advanced'], [1000, 'Expert'], [2500, 'Master']];
 function understanding(){
-  const pts = QL.reduce((a, q) => a + q.score, 0), tot = QL.reduce((a, q) => a + q.n, 0);
+  const right = QL.reduce((a, q) => a + q.score, 0), tot = QL.reduce((a, q) => a + q.n, 0), pts = xpTotal();
   let li = 0; LEVELS.forEach((l, i) => { if (pts >= l[0]) li = i; });
   const next = LEVELS[li + 1];
-  return { pts, tot, acc:tot ? Math.round(100 * pts / tot) : null, quizzes:QL.length, level:LEVELS[li][1],
+  return { pts, right, tot, acc:tot ? Math.round(100 * right / tot) : null, quizzes:QL.length, level:LEVELS[li][1],
            next:next ? next[1] : null, toNext:next ? next[0] - pts : 0, lvlPct:next ? 100 * (pts - LEVELS[li][0]) / (next[0] - LEVELS[li][0]) : 100 };
 }
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -517,7 +543,7 @@ function renderQuiz(){
     const n = QZ.items.length, sc = QZ.score, d = today();
     const stars = sc === n ? '🌟🌟🌟' : sc >= n * 0.7 ? '🌟🌟' : sc >= n * 0.4 ? '🌟' : '💪';
     card.innerHTML = `<div class="quiz done" style="text-align:center"><div class="big">${stars}</div><b style="font-size:20px">Quiz score: ${sc}/${n}</b><br>${sc === n ? 'Perfect! All 10 words are firmly yours.' : `${n - sc} word${n - sc === 1 ? '' : 's'} went back to practice so you see ${n - sc === 1 ? 'it' : 'them'} again.`}
-      ${QZ.gain ? `<div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${QZ.gain.pts} points</b> · Understanding <b>${QZ.gain.after.acc}%</b> · ${QZ.gain.after.pts} pts total<br><span class="note">${QZ.gain.after.level !== QZ.gain.before.level ? '⬆️ New level: <b>' + QZ.gain.after.level + '</b>!' : QZ.gain.after.next ? QZ.gain.after.toNext + ' pts to ' + QZ.gain.after.next : 'Top level reached'}</span></div>` : ''}
+      ${QZ.gain ? `<div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${QZ.gain.pts} XP</b> · Understanding <b>${QZ.gain.after.acc}%</b> · ${QZ.gain.after.pts} XP total<br><span class="note">${QZ.gain.after.level !== QZ.gain.before.level ? '⬆️ New level: <b>' + QZ.gain.after.level + '</b>!' : QZ.gain.after.next ? QZ.gain.after.toNext + ' XP to ' + QZ.gain.after.next : 'Top level reached'}</span></div>` : ''}
       ${QZ.missed.length ? `<div class="miss">${QZ.missed.map(w => `<div><span>${esc(label(w))}</span><span class="ar" style="font-size:22px">${esc(w.ar)}</span></div>`).join('')}</div>` : ''}
       <div class="row2"><button class="good" id="qzMore">10 more words</button><button class="again" id="qzAgain">${QZ.missed.length ? 'Practise missed' : 'Retake quiz'}</button></div></div>`;
     $('#qzMore').onclick = () => { QZ = null; startChallenge(true); };
@@ -554,9 +580,159 @@ function nextQ(){
     const d = today(), before = understanding();
     QR[d] = Math.max(QR[d] || 0, QZ.score); LS.set('qw.quiz', QR);
     QL.push({ t:Date.now(), d, score:QZ.score, n:QZ.items.length }); LS.set('qw.quizlog', QL);
-    QZ.gain = { pts:QZ.score, before, after:understanding() }; checkBadges();
+    QZ.gain = { pts:QZ.score, before, after:understanding() }; gainXP(QZ.score, true); checkBadges();
   }
   renderQuiz(); renderChal(); $('#subline').textContent = subline();
+}
+
+// ---------- guided lessons: units of 8 frequent words · learn → practise → quiz → reflect ----------
+const UNIT = 8;
+let LSN = LS.get('qw.lessons', {});   // unit number (from 1) -> {d, score, n}
+let LZ = null;                        // active lesson
+const nUnits = () => TOP ? Math.floor(TOP.length / UNIT) : 0;
+const unitWords = u => (TOP || []).slice((u - 1) * UNIT, u * UNIT).map(t => ({ key:t[0], c:t[1], ar:t[2], en:t[3], ms:t[4], s:t[5], verse:t[6], pos:t[7] }));
+function nextUnit(){ for (let u = 1; u <= nUnits(); u++) if (!LSN[u]) return u; return nUnits() || 1; }
+const REFLECT = [
+  ["Read the ayah slowly. Which of today's words can you now recognise, and what do they add to its meaning?", 'Baca ayat ini perlahan-lahan. Perkataan mana yang anda kenali hari ini, dan apakah yang ditambahnya kepada maknanya?'],
+  ["Think of one moment today where the message of this ayah touches your life.", 'Fikirkan satu saat hari ini di mana mesej ayat ini menyentuh kehidupan anda.'],
+  ['What is Allah teaching us in this ayah? Say it in one sentence in your own words.', 'Apakah yang Allah ajarkan dalam ayat ini? Ungkapkan dalam satu ayat dengan kata-kata anda sendiri.'],
+  ['Recite this ayah once more, paying attention to the words you just learned.', 'Bacalah ayat ini sekali lagi sambil memberi perhatian kepada perkataan yang baru dipelajari.'],
+  ['How can you carry one idea from this ayah into your next prayer?', 'Bagaimana anda boleh membawa satu pengajaran daripada ayat ini ke dalam solat anda yang seterusnya?'],
+  ['Which word in this ayah would you like to remember all week? Why that one?', 'Perkataan manakah dalam ayat ini yang ingin anda ingat sepanjang minggu? Mengapa?']
+];
+function renderLessons(){
+  const el = $('#lessons'); if (!el) return;
+  if (!TOP){ el.innerHTML = `<div class="top"><h3>📚 Daily lesson</h3><span class="meta">Loading…</span></div>`; loadTop().then(t => { if (t && S.view === 'learn') renderLessons(); }); return; }
+  if (LZ){ el.innerHTML = `<div class="top"><h3>📚 Lesson ${LZ.u} of ${nUnits()}</h3><button class="ghost" id="lzExit" style="background:#ffffffaa;color:var(--mut)">✕ Exit</button></div>${xpHTML()}`;
+    $('#lzExit').onclick = () => { LZ = null; cur = null; renderLearn(); }; return; }
+  const u = nextUnit(), N = nUnits(), done = Object.keys(LSN).length, ws = unitWords(u);
+  const start = (u - 1) * UNIT + 1;
+  el.innerHTML = `<div class="top"><div><h3>📚 Daily lesson · Unit ${u}</h3><div class="meta">${done}/${N} done · about 10 minutes · words ${start}–${start + UNIT - 1} of the most frequent</div></div><button id="lzGo">${LSN[u] ? 'Redo' : 'Start'}</button></div>
+    <div class="lchips">${ws.map(w => `<span class="${stateOf(w.key)}">${esc(w.ar)}</span>`).join('')}</div>
+    ${xpHTML()}
+    <div class="path">${Array.from({ length:N }, (_, i) => i + 1).map(i => `<button data-u="${i}" class="${LSN[i] ? 'dn' : i === u ? 'nx' : ''}">${LSN[i] ? '✓' : i}</button>`).join('')}</div>`;
+  $('#lzGo').onclick = () => startLesson(u);
+  el.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; if (LSN[i] || i === u) startLesson(i); else toast('Finish Unit ' + u + ' first'); });
+  const nx = el.querySelector('.nx'); if (nx && !renderLessons._sc){ renderLessons._sc = 1; setTimeout(() => nx.scrollIntoView({ block:'nearest', inline:'center' }), 50); }
+}
+async function startLesson(u){
+  await loadTop(); if (!TOP) return toast('Could not load the lesson. Check your connection.');
+  const words = unitWords(u);
+  for (const w of words){ try { const su = await loadSurah(w.s); const v = su.verses.find(x => x.n === w.verse); if (v) w.ctx = v.w.map(x => x.ar).join(' '); } catch(e){} }
+  REV = false; QZ = null; GAME = null; cur = null;
+  LZ = { u, words, step:'learn', i:0, queue:[], quiz:null, xp0:xpToday(), score:0 };
+  loadVX(); buzz(); renderLearn(); window.scrollTo(0, 0);
+}
+function lzItem(w, type){
+  const key = x => type === 'ar' ? label(x) : NK(x.ar);
+  const pool = LZ.words.concat((TOP || []).slice(0, 200).map(t => ({ key:t[0], ar:t[2], en:t[3], ms:t[4] })));
+  const seen = new Set([key(w)]), wrong = [];
+  for (const x of shuffle(pool)){ if (!x.en) continue; const k = key(x); if (!seen.has(k) && x.key !== w.key){ seen.add(k); wrong.push(x); } if (wrong.length === 3) break; }
+  return { w, type, choices:shuffle([w].concat(wrong)), picked:null };
+}
+function stepsHTML(){
+  const S4 = [['learn', '1 Learn'], ['practice', '2 Practise'], ['quiz', '3 Quiz'], ['reflect', '4 Reflect']], at = S4.findIndex(x => x[0] === LZ.step);
+  return `<div class="steps">${S4.map((x, i) => `<i class="${i === at ? 'on' : i < at || LZ.step === 'done' ? 'dn' : ''}">${x[1]}</i>`).join('')}</div>`;
+}
+function meanHTML(w){ return (S.lang !== 'ms' ? `<div class="meaning">${esc(w.en)}</div>` : '') + (S.lang !== 'en' && w.ms ? `<div class="meaning ms">${esc(w.ms)}</div>` : '') + (S.lang === 'ms' && !w.ms ? `<div class="meaning">${esc(w.en)}</div>` : ''); }
+function renderLesson(){
+  const card = $('#card'), L = LZ;
+  const head = t => `<div class="qh"><span>${t}</span><span>⚡ +${xpToday() - L.xp0} XP</span></div>`;
+  if (L.step === 'learn'){
+    const w = L.words[L.i], url = audioUrl(w.s, w.verse, w.pos);
+    if (L.played !== L.i){ L.played = L.i; setTimeout(() => play(url), 200); }
+    card.innerHTML = `<div class="quiz">${stepsHTML()}${head(`New word ${L.i + 1} of ${L.words.length}`)}
+      <div class="qq"><div class="ar" style="font-size:52px;line-height:1.6">${esc(w.ar)}</div>${spk(url)}${meanHTML(w)}
+      <div class="note" style="margin-top:8px">Appears <b>${(w.c || timesIn(w.key)).toLocaleString()}</b> times in the Quran</div>
+      ${w.ctx ? `<div class="ctx">From ${w.s}:${w.verse} · <span class="ar" style="font-size:18px">${esc(w.ctx)}</span></div>` : ''}</div>
+      <button class="next" id="lzN">${L.i + 1 < L.words.length ? 'Next word' : 'Start practice'}</button></div>`;
+    $('#lzN').onclick = e => { e.stopPropagation(); buzz();
+      if (L.i + 1 < L.words.length){ L.i++; } else { L.step = 'practice'; L.queue = shuffle(L.words).map((w, i) => lzItem(w, i % 2 ? 'mean' : 'ar')); L.total = L.queue.length; L.okN = 0; }
+      renderLearn(); };
+    return;
+  }
+  if (L.step === 'practice' || L.step === 'quiz'){
+    const qz = L.step === 'quiz', it = qz ? L.quiz.items[L.quiz.i] : L.queue[0];
+    if (!it){ L.step = 'quiz'; L.quiz = { i:0, score:0, items:shuffle(L.words).map((w, i) => lzItem(w, i % 3 === 2 && w.pos ? 'listen' : i % 2 ? 'mean' : 'ar')) }; return renderLesson(); }
+    const w = it.w, url = audioUrl(w.s, w.verse, w.pos), pk = it.picked, done = pk != null, ok = done && it.choices[pk].key === w.key;
+    if (it.type === 'listen' && !done && !it.pl){ it.pl = 1; setTimeout(() => play(url), 250); }
+    const q = it.type === 'ar' ? `<div class="ar" style="font-size:44px">${esc(w.ar)}</div>${spk(url)}<div class="hint">What does it mean?</div>`
+            : it.type === 'listen' ? `${spk(url, true)}<div class="hint">🎧 Listen. Which word did you hear?</div>`
+            : `<div class="mean">${esc(label(w))}</div><div class="hint">Which Arabic word is it?</div>`;
+    const opts = it.choices.map((c, j) => {
+      let cls = 'opt' + (it.type !== 'ar' ? ' ar' : '');
+      if (done){ if (c.key === w.key) cls += ' ok'; else if (j === pk) cls += ' bad'; }
+      return `<button class="${cls}" data-j="${j}">${esc(it.type === 'ar' ? label(c) : c.ar)}</button>`;
+    }).join('');
+    const t = qz ? `🧠 Mini quiz · ${L.quiz.i + 1} of ${L.quiz.items.length} · score ${L.quiz.score}` : `✏️ Practice · ${L.okN} of ${L.total} right`;
+    card.innerHTML = `<div class="quiz">${stepsHTML()}${head(t)}<div class="qq">${q}</div>${opts}
+      ${done ? `${ok ? '<div class="xpgain">+1 XP</div>' : `<div style="text-align:center;margin-top:6px">${it.type === 'ar' ? meanHTML(w) : `<div class="ar" style="font-size:30px">${esc(w.ar)}</div>` + meanHTML(w)}</div>${qz ? '' : '<div class="note" style="text-align:center">This word comes back in a moment.</div>'}`}
+      ${ok ? '' : '<button class="next" id="lzN">Next</button>'}` : ''}</div>`;
+    const go = () => {
+      if (!LZ || LZ !== L) return;
+      if (qz){ L.quiz.i++; if (L.quiz.i >= L.quiz.items.length) finishQuiz(); }
+      else { const x = L.queue.shift(); if (it.choices[it.picked].key === w.key) L.okN++; else { const again = lzItem(x.w, x.type); L.queue.splice(Math.min(2, L.queue.length), 0, again); } }
+      renderLearn();
+    };
+    card.querySelectorAll('.opt').forEach(b => b.onclick = e => {
+      e.stopPropagation(); if (it.picked != null) return;
+      const j = +b.dataset.j, good = it.choices[j].key === w.key; it.picked = j;
+      if (qz){ if (good){ L.quiz.score++; record(w, true, true); } else { buzz(40); const p = P[w.key]; if (p){ p.box = Math.min(p.box, 1); delete p.at; p.due = today(); p.last = Date.now(); save(); } } }   // quiz XP is counted from its score
+      else record(w, good);
+      if (it.type !== 'ar' || !good) play(url);
+      renderLesson();
+      if (good) setTimeout(() => { if (it.picked === j) go(); }, 900);
+    });
+    const nx = $('#lzN'); if (nx) nx.onclick = e => { e.stopPropagation(); go(); };
+    return;
+  }
+  if (L.step === 'reflect'){
+    if (!L.ay){ card.innerHTML = `<div class="quiz">${stepsHTML()}<div class="loading">Finding an ayah with your new words…</div></div>`; pickLessonAyah().then(() => { if (LZ === L) renderLesson(); }); return; }
+    const a = L.ay, keys = new Set(L.words.map(w => w.key)), r = REFLECT[(L.u - 1) % REFLECT.length];
+    const hit = a.w.filter(w => keys.has(NK(w.ar))).length;
+    const tr = (S.lang !== 'ms' ? `<div style="margin-top:6px">${esc(a.en)}</div>` : '') + (S.lang !== 'en' && a.ms ? `<div style="margin-top:6px;color:var(--gold2)">${esc(a.ms)}</div>` : '');
+    card.innerHTML = `<div class="quiz">${stepsHTML()}${head(`🌙 Reflect · Surah ${esc(a.name)} ${a.s}:${a.v}`)}
+      <div class="ayw" style="font-size:26px">${a.w.map((w, i) => `<span class="${keys.has(NK(w.ar)) ? 'hl' : stateOf(NK(w.ar))}" data-au="${audioUrl(a.s, a.v, i + 1)}">${esc(w.ar)}</span>`).join(' ')}</div>
+      <div class="note" style="text-align:center">Highlighted: ${hit} word${hit === 1 ? '' : 's'} from this lesson. Tap any word to hear it.</div>
+      <div style="font-size:14px;line-height:1.5;margin-top:8px">${tr}</div>
+      <div class="refl">💭 ${S.lang !== 'ms' ? esc(r[0]) : ''}${S.lang === 'both' ? '<br>' : ''}${S.lang !== 'en' ? `<span style="color:var(--gold2)">${esc(r[1])}</span>` : ''}</div>
+      <div class="note" style="margin-top:6px">${S.lang !== 'en' ? 'Malay: Abdullah Muhammad Basmeih (Tafsir Pimpinan Ar-Rahman). ' : ''}${S.lang !== 'ms' ? 'English: Saheeh International.' : ''}</div>
+      <button class="next" id="lzN">Finish lesson · +10 XP</button></div>`;
+    $('#lzN').onclick = e => { e.stopPropagation(); gainXP(10); LSN[L.u] = { d:today(), score:L.quiz.score, n:L.quiz.items.length }; LS.set('qw.lessons', LSN); L.step = 'done'; buzz(); checkBadges(); renderLearn(); };
+    return;
+  }
+  // done
+  const gained = xpToday() - L.xp0, sc = L.quiz.score, n = L.quiz.items.length;
+  card.innerHTML = `<div class="quiz done" style="text-align:center">${stepsHTML()}<div class="big">${sc === n ? '🌟' : '✅'}</div><b style="font-size:20px">Unit ${L.u} complete!</b>
+    <div>Quiz ${sc}/${n} · <b>+${gained} XP</b> this lesson</div>
+    <div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px">${xpHTML()}</div>
+    <div class="row2"><button class="good" id="lzNext">${L.u < nUnits() ? 'Next lesson' : 'Back'}</button><button class="again" id="lzBack">Back to Learn</button></div></div>`;
+  $('#lzNext').onclick = () => { const nu = L.u + 1; LZ = null; if (nu <= nUnits()) startLesson(nu); else renderLearn(); };
+  $('#lzBack').onclick = () => { LZ = null; renderLearn(); };
+}
+function finishQuiz(){
+  const L = LZ, d = today();
+  QL.push({ t:Date.now(), d, score:L.quiz.score, n:L.quiz.items.length, g:'lesson' }); LS.set('qw.quizlog', QL);
+  gainXP(L.quiz.score, true); L.step = 'reflect';
+}
+async function pickLessonAyah(){
+  const L = LZ, vx = await loadVX();
+  let best = null;
+  if (vx){
+    const want = new Set(L.words.map(w => w.key)), idx = new Set();
+    vx.f.forEach((f, i) => { if (want.has(f)) idx.add(i); });
+    let bs = -1, bl = 99;
+    for (const [s, v, ids] of vx.v){
+      if (ids.length < 4 || ids.length > 18) continue;
+      const hit = new Set(ids.filter(i => idx.has(i))).size; if (!hit) continue;
+      const known = ids.filter(i => stateOf(vx.f[i]) === 'known').length / ids.length;
+      const sc = hit + known + ((s * 31 + v + L.u * 7) % 13) / 100;   // most lesson words, then most familiar, small variety
+      if (sc > bs || (sc === bs && ids.length < bl)){ bs = sc; bl = ids.length; best = [s, v]; }
+    }
+  }
+  if (!best){ const w = L.words[0]; best = [w.s, w.verse]; }
+  const su = await loadSurah(best[0]), vv = su.verses.find(x => x.n === best[1]);
+  L.ay = { s:best[0], v:best[1], name:su.name, w:vv.w, en:vv.en, ms:vv.ms };
 }
 
 // ---------- flashcards (simple Leitner boxes) ----------
@@ -577,6 +753,10 @@ function pickCard(){
   return best;
 }
 function renderLearn(){
+  const focus = !!LZ;   // during a lesson only the lesson card is shown
+  ['#ayah', '#chal', '.fc-top', '#games'].forEach(q => { const e = $(q); if (e) e.style.display = focus ? 'none' : ''; });
+  renderLessons();
+  if (LZ){ $('#fcBtns').style.display = 'none'; renderLesson(); return; }
   renderAyah(); renderChal(); renderGamesBar();
   if (GAME){ renderGame(); return; }
   const ch = !REV && chActive(), words = REV ? duePool() : ch ? CH.words : uniqueWords();
@@ -642,17 +822,23 @@ function mcChoices(w, type){
 }
 $('#card').onclick = () => {};
 const words_len = () => (REV ? duePool() : chActive() ? chPool() : uniqueWords()).length;
+function record(w, good, noXP){   // one answer: Leitner box, review date, daily counts, XP
+  const k = w.key, before = stateOf(k);
+  const p = P[k] || { box:0, n:0 };
+  p.box = good ? Math.min(p.box + 1, 5) : 0; schedule(p, good); p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, w, w.verse, w.s);
+  const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
+  if (good && !noXP) gainXP(1);
+  let cel = false;
+  if (good && before !== 'known' && stateOf(k) === 'known'){
+    toast('New word known ✓ ' + w.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
+    if (learnedOn(today()) >= GOAL && t0 < GOAL){ cel = true; setTimeout(celebrate, 1900); }
+  }
+  return { before, cel };
+}
 function answer(good){
   if (cur) delete cur.mc;
-  const k = cur.key, before = stateOf(k);
-  const p = P[k] || { box:0, n:0 };
-  p.box = good ? Math.min(p.box + 1, 5) : 0; schedule(p, good); p.n++; p.last = Date.now(); P[k] = p; const t0 = learnedOn(today()); stamp(k, cur, cur.verse, cur.s);
-  const d = today(); D[d] = (D[d] || 0) + 1; save(); buzz(good ? 15 : 40);
-  if (good && before !== 'known' && stateOf(k) === 'known'){
-    toast('New word known ✓ ' + cur.ar + (timesIn(k) > 1 ? ' · ' + timesIn(k) + '×' : ''));
-    if (learnedOn(today()) >= GOAL && t0 < GOAL) setTimeout(celebrate, 1900);
-    else if (!REV && !chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
-  }
+  const k = cur.key, r = record(cur, good);
+  if (good && r.before !== 'known' && stateOf(k) === 'known' && !r.cel && !REV && !chActive() && uniqueWords().every(w => stateOf(w.key) === 'known')) setTimeout(() => toast('All words of ' + CUR.name + ' known! 🎉'), 1900);
   turn++; AGAIN = AGAIN.filter(a => a.key !== k); if (!good) AGAIN.push({ key:k, due:turn + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) });
   if (!good) toast('Not quite. This word comes back after ' + Math.min(AGAIN_GAP, Math.max(1, words_len() - 1)) + ' cards');
   if (REV && good) AGAIN = AGAIN.filter(a => a.key !== k);
@@ -694,12 +880,12 @@ function renderProg(){
     </div>
     <div class="panel"><h3>${esc(s.name)} · ${pct}% known</h3><div class="bar"><i style="width:${pct}%"></i></div>
       <div class="note">${c.new} new · ${c.learning} learning · ${c.known} known of ${words.length} unique words · ${totalRev} reviews in total</div></div>
-    ${(() => { const u = understanding(); if (!u.quizzes) return `<div class="panel"><h3>🧠 Understanding</h3><div class="note">Finish today's 10 words and take the quiz. Every quiz adds to your understanding score.</div></div>`;
+    ${(() => { const u = understanding(); if (!u.quizzes) return `<div class="panel"><h3>🧠 Understanding</h3>${xpHTML()}<div class="note" style="margin-top:6px">Finish a lesson or today's 10 words and take the quiz. Every quiz adds to your understanding score.</div></div>`;
       const last = QL.slice(-10); const bars = last.map(q => `<div><b>${q.score}</b><i style="height:${Math.round(50 * q.score / q.n)}px"></i>${q.d.slice(8)}</div>`).join('');
       return `<div class="panel"><h3>🧠 Understanding</h3>
-        <div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:30px;color:var(--gold2)">${u.acc}%</b><span class="note">${u.pts} of ${u.tot} quiz answers right · ${u.quizzes} quiz${u.quizzes === 1 ? '' : 'zes'}</span></div>
-        <div class="note" style="margin-top:6px">Level: <b>${u.level}</b> · ${u.pts} pts${u.next ? ` · ${u.toNext} pts to ${u.next}` : ''}</div>
-        <div class="bar"><i style="width:${u.lvlPct}%"></i></div>
+        <div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:30px;color:var(--gold2)">${u.acc}%</b><span class="note">${u.right} of ${u.tot} quiz answers right · ${u.quizzes} quiz${u.quizzes === 1 ? '' : 'zes'}</span></div>
+        <div class="note" style="margin-top:6px">Level: <b>${u.level}</b> · ${u.pts} XP${u.next ? ` · ${u.toNext} XP to ${u.next}` : ''} · ${Object.keys(LSN).length} lesson${Object.keys(LSN).length === 1 ? '' : 's'} done</div>
+        <div class="bar"><i style="width:${u.lvlPct}%"></i></div>${xpHTML()}
         <div class="note" style="margin-top:8px">Last ${last.length} quiz scores</div><div class="bars">${bars}</div></div>`; })()}
     ${badgesHTML()}
     ${mapHTML()}
@@ -723,7 +909,7 @@ function renderProg(){
   if (!VX) loadVX().then(x => { if (x && S.view === 'prog') renderProg(); });
   document.querySelectorAll('#v-prog .tile').forEach(t => t.onclick = () => { S.view = 'read'; go(+t.dataset.n); });
   const rt = $('#remT'); if (rt) rt.onchange = () => { S.remind = rt.value; save(); $('#remGo').href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(icsFile(rt.value)); };
-  $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; QL = []; QR = {}; LS.set('qw.quizlog', QL); LS.set('qw.quiz', QR); save(); cur = null; renderAll(); toast('Progress reset'); };
+  $('#reset').onclick = e => { const b = e.target; if (!b.dataset.arm){ b.dataset.arm = 1; b.textContent = 'Tap again to reset everything'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Reset progress'; }, 3000); return; } P = {}; D = {}; QL = []; QR = {}; XP = { d:{} }; LSN = {}; LZ = null; LS.set('qw.quizlog', QL); LS.set('qw.quiz', QR); LS.set('qw.xp', XP); LS.set('qw.lessons', LSN); save(); cur = null; renderAll(); toast('Progress reset'); };
 }
 
 // ---------- my words ----------
@@ -824,6 +1010,7 @@ function badgeList(){
     ['c1', '📈', '1% of the Quran', cov >= 1], ['c10', '🚀', '10% of the Quran', cov >= 10], ['c25', '🌍', '25% of the Quran', cov >= 25], ['c50', '🌕', '50% of the Quran', cov >= 50],
     ['top100', '⭐', 'Top 100 words', topK(100)], ['top300', '🌟', 'Top 300 words', topK(300)],
     ['perfect', '🧠', 'Perfect quiz', QL.some(q => q.n >= 10 && q.score === q.n)], ['skilled', '🎓', 'Skilled level', u.pts >= 150],
+    ['lesson1', '📚', 'First lesson', Object.keys(LSN).length >= 1], ['lesson10', '🎒', '10 lessons', Object.keys(LSN).length >= 10],
     ['gamer', '🎮', 'Played all 3 games', ['match', 'fill', 'order'].every(g => QL.some(q => q.g === g))]
   ];
 }
@@ -890,7 +1077,7 @@ function startGame(type){
 function endGame(score, n, extra){
   const g = GAME.type, before = understanding();
   QL.push({ t:Date.now(), d:today(), score, n, g }); LS.set('qw.quizlog', QL);
-  GAME.result = { score, n, extra, after:understanding(), before }; checkBadges(); renderGame();
+  GAME.result = { score, n, extra, after:understanding(), before }; gainXP(score, true); checkBadges(); renderGame();
 }
 function gameHead(title){ return `<div class="qh"><span>${title}</span><button class="ghost" id="gmExit" style="border:0;background:none;color:var(--mut);font-weight:700">✕ Exit</button></div>`; }
 function renderGame(){
@@ -899,7 +1086,7 @@ function renderGame(){
   if (G.result){
     const r = G.result;
     card.innerHTML = `<div class="quiz done" style="text-align:center"><div class="big">${r.score === r.n ? '🏆' : r.score >= r.n * 0.6 ? '👏' : '💪'}</div><b style="font-size:20px">${r.score}/${r.n}</b>${r.extra ? `<br>${r.extra}` : ''}
-      <div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${r.score} points</b> · Understanding <b>${r.after.acc}%</b> · ${r.after.pts} pts</div>
+      <div style="margin-top:10px;background:var(--card2);border-radius:12px;padding:10px"><b>+${r.score} XP</b> · Understanding <b>${r.after.acc}%</b> · ${r.after.pts} XP</div>
       <div class="row2"><button class="good" id="gmAgain">Play again</button><button class="again" id="gmBack">Back</button></div></div>`;
     $('#gmAgain').onclick = e => { e.stopPropagation(); const t = G.type; GAME = null; startGame(t); };
     $('#gmBack').onclick = e => { e.stopPropagation(); GAME = null; renderLearn(); };
